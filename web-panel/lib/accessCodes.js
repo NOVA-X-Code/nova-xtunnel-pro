@@ -94,8 +94,13 @@ function createAccessCode({ resellerId, clientReference = '', maxDataGb = 10, ex
       }
     } else {
       const linkUuid = extractUuidFromV2rayLink(t.v2ray_link);
-      clientUuidOrUser = t.default_user || linkUuid || 'nxt_user';
-      clientPassword = t.default_pass || 'nxt_pass';
+      const globalUserRow = db.prepare("SELECT value FROM app_settings WHERE key = 'default_ssh_user'").get();
+      const globalPassRow = db.prepare("SELECT value FROM app_settings WHERE key = 'default_ssh_pass'").get();
+      const globalUser = (globalUserRow && globalUserRow.value) ? globalUserRow.value : 'NOSTRA';
+      const globalPass = (globalPassRow && globalPassRow.value) ? globalPassRow.value : '@LaBoKingFreeSurf';
+
+      clientUuidOrUser = t.default_user || linkUuid || globalUser;
+      clientPassword = t.default_pass || globalPass;
     }
 
     db.prepare(`
@@ -212,17 +217,19 @@ function generateEncryptedConfigForCode(codeStr, hwid = '') {
 
     const isZiVpnUdp = c.protocol.toUpperCase() === 'UDP';
 
-    // If auto_generate = 0, always use the template's current default_user / default_pass!
+    // If auto_generate = 0, always use the template's current default_user / default_pass or global default!
     let effectiveUser = c.client_uuid_or_user;
     let effectivePass = c.client_password;
 
     if (c.is_auto_generated === 0) {
-      if (c.default_user && c.default_user.trim().length > 0) {
-        effectiveUser = c.default_user.trim();
-      }
-      if (c.default_pass && c.default_pass.trim().length > 0) {
-        effectivePass = c.default_pass.trim();
-      }
+      const globalUserRow = db.prepare("SELECT value FROM app_settings WHERE key = 'default_ssh_user'").get();
+      const globalPassRow = db.prepare("SELECT value FROM app_settings WHERE key = 'default_ssh_pass'").get();
+      const globalUser = (globalUserRow && globalUserRow.value) ? globalUserRow.value : 'NOSTRA';
+      const globalPass = (globalPassRow && globalPassRow.value) ? globalPassRow.value : '@LaBoKingFreeSurf';
+
+      const linkUuid = extractUuidFromV2rayLink(c.v2ray_link);
+      effectiveUser = (c.default_user && c.default_user.trim().length > 0) ? c.default_user.trim() : (linkUuid || globalUser);
+      effectivePass = (c.default_pass && c.default_pass.trim().length > 0) ? c.default_pass.trim() : globalPass;
     }
 
     const serverObj = {
