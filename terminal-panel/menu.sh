@@ -953,7 +953,7 @@ while true; do
                         wchar:) wchar=${value:-0} ;;
                     esac
                 done < "$io_file"
-                cur=$((rchar + wchar))
+                cur=$(((rchar + wchar) / 2))
             fi
 
             pidfile="$PID_DIR/${user}__${pid}.last"
