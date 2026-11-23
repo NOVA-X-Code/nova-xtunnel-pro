@@ -58,10 +58,28 @@ function getResellerStats(reseller) {
     }
 
     const fiveMinutesAgo = Date.now() - (5 * 60 * 1000);
-    const onlineCodesRow = db.prepare('SELECT COUNT(*) AS total FROM access_codes WHERE reseller_id = ? AND status = "active" AND last_seen_at >= ?').get(reseller.id, fiveMinutesAgo);
-    if (onlineCodesRow && onlineCodesRow.total) {
-      onlineTotal += parseInt(onlineCodesRow.total, 10) || 0;
+    const activeResellerCodes = db.prepare('SELECT id, last_seen_at FROM access_codes WHERE reseller_id = ? AND status = "active"').all(reseller.id);
+
+    let onlineCodesCount = 0;
+    for (const ac of activeResellerCodes) {
+      let isCodeOnline = !!(ac.last_seen_at && ac.last_seen_at >= fiveMinutesAgo);
+
+      if (!isCodeOnline) {
+        const codeCreds = db.prepare('SELECT client_uuid_or_user FROM code_credentials WHERE access_code_id = ? AND client_uuid_or_user IS NOT NULL').all(ac.id);
+        for (const cr of codeCreds) {
+          if (cr.client_uuid_or_user && onlineCounts.has(cr.client_uuid_or_user)) {
+            isCodeOnline = true;
+            break;
+          }
+        }
+      }
+
+      if (isCodeOnline) {
+        onlineCodesCount++;
+      }
     }
+
+    onlineTotal += onlineCodesCount;
   } catch (e) {}
 
   return {
