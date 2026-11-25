@@ -1790,9 +1790,16 @@ list_users() {
         [[ -n "$system_user" ]] && system_user_lookup["$system_user"]=1
     done < /etc/passwd
 
+    while IFS=: read -r shadow_user shadow_pass _rest; do
+        [[ -z "$shadow_user" ]] && continue
+        if [[ "$shadow_pass" == \!* || "$shadow_pass" == "\*" || "$shadow_pass" == "!"* ]]; then
+            locked_user_lookup["$shadow_user"]=1
+        fi
+    done < /etc/shadow 2>/dev/null
+
     while read -r passwd_user _ passwd_status _rest; do
         [[ -z "$passwd_user" ]] && continue
-        if [[ "$passwd_status" == "L" ]]; then
+        if [[ "$passwd_status" == "L" || "$passwd_status" == "LK" || "$passwd_status" == "!"* ]]; then
             locked_user_lookup["$passwd_user"]=1
         fi
     done < <(passwd -Sa 2>/dev/null)
