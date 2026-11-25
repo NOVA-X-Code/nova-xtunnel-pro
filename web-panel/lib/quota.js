@@ -57,12 +57,13 @@ function getResellerStats(reseller) {
       consumedActiveGb += parseFloat(codesRow.total) || 0;
     }
 
-    const fiveMinutesAgo = Date.now() - (5 * 60 * 1000);
     const activeResellerCodes = db.prepare('SELECT id, last_seen_at FROM access_codes WHERE reseller_id = ? AND status = "active"').all(reseller.id);
 
     let onlineCodesCount = 0;
     for (const ac of activeResellerCodes) {
-      let isCodeOnline = !!(ac.last_seen_at && ac.last_seen_at >= fiveMinutesAgo);
+      let tsMs = ac.last_seen_at || 0;
+      if (tsMs > 0 && tsMs < 2000000000) tsMs = tsMs * 1000;
+      let isCodeOnline = (tsMs > 0 && (Date.now() - tsMs) < 10 * 60 * 1000);
 
       if (!isCodeOnline) {
         const codeCreds = db.prepare('SELECT client_uuid_or_user FROM code_credentials WHERE access_code_id = ? AND client_uuid_or_user IS NOT NULL').all(ac.id);

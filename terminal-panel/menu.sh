@@ -867,16 +867,27 @@ while true; do
         fi
 
         [[ "$limit" =~ ^[0-9]+$ ]] || limit=1
+        vfile="$PID_DIR/${user}.vcount"
         if (( online_count > limit )); then
-            if ! $user_locked; then
-                usermod -L "$user" &>/dev/null
-                killall -u "$user" -9 &>/dev/null
-                (sleep 120; usermod -U "$user" &>/dev/null) &
-                locked_users["$user"]=1
-                user_locked=true
-            else
-                killall -u "$user" -9 &>/dev/null
+            vcount=0
+            [[ -f "$vfile" ]] && read -r vcount < "$vfile" 2>/dev/null
+            vcount=$((vcount + 1))
+            echo "$vcount" > "$vfile"
+
+            # Require 2 consecutive scans before locking (gives grace period for rapid reconnects)
+            if (( vcount >= 2 )); then
+                if ! $user_locked; then
+                    usermod -L "$user" &>/dev/null
+                    killall -u "$user" -9 &>/dev/null
+                    (sleep 120; usermod -U "$user" &>/dev/null) &
+                    locked_users["$user"]=1
+                    user_locked=true
+                else
+                    killall -u "$user" -9 &>/dev/null
+                fi
             fi
+        else
+            rm -f "$vfile" 2>/dev/null
         fi
 
         if $dynamic_banners_enabled; then
