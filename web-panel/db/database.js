@@ -182,6 +182,11 @@ try {
   if (!/duplicate column/i.test(e.message)) throw e;
 }
 
+// Clean up any old decremented reseller quotas with long floating point decimals
+try {
+  db.prepare('UPDATE resellers SET data_quota_gb = ROUND(data_quota_gb, 1) WHERE data_quota_gb IS NOT NULL').run();
+} catch (e) {}
+
 // Bootstrap a default admin account on first run only.
 const adminCount = db.prepare('SELECT COUNT(*) AS c FROM admins').get().c;
 if (adminCount === 0) {
