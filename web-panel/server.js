@@ -98,12 +98,12 @@ function handleStatusLookup(req, res) {
   if (queryStr.length > 0) {
     const cleanSearch = queryStr.toUpperCase();
 
-    // 1. Search in Web Panel SSH/ZiVPN clients table
+    // 1. Search in Web Panel SSH clients table ONLY
     const clientRow = db.prepare(`
       SELECT c.*, r.username as reseller_name
       FROM clients c
       LEFT JOIN resellers r ON c.reseller_id = r.id
-      WHERE c.deleted = 0 AND (UPPER(c.identifier) = ? OR UPPER(c.identifier) = ?)
+      WHERE c.deleted = 0 AND LOWER(c.type) = 'ssh' AND (UPPER(TRIM(c.identifier)) = ? OR UPPER(TRIM(c.identifier)) = ?)
     `).get(queryStr, cleanSearch);
 
     if (clientRow) {
@@ -112,7 +112,7 @@ function handleStatusLookup(req, res) {
       const percent = maxGb > 0 ? Math.min(100, Math.round((consumedGb / maxGb) * 100)) : 0;
 
       resultData = {
-        type: clientRow.type.toUpperCase() === 'SSH' ? 'Compte Client SSH' : 'Compte Client ZiVPN',
+        type: 'Compte Client SSH',
         identifier: clientRow.identifier,
         status: clientRow.status,
         consumedGb: consumedGb.toFixed(2),
@@ -122,16 +122,18 @@ function handleStatusLookup(req, res) {
         maxConnections: clientRow.max_connections || 1,
         resellerName: clientRow.reseller_name || 'Admin'
       };
-    } else {
-      // 2. Search in System / Terminal-created SSH users (/etc/novaxtunnel/users.db)
+    }
+
+    // 2. Search in Terminal / System SSH users (/etc/novaxtunnel/users.db)
+    if (!resultData) {
       try {
         const sysUsers = systemLib.readUsersDb();
-        const sysMatch = sysUsers.find(u => u.username && u.username.toUpperCase() === cleanSearch);
+        const sysMatch = sysUsers.find(u => u.username && u.username.trim().toUpperCase() === cleanSearch);
 
         if (sysMatch) {
           const usedBytes = systemLib.readSshUsageBytes(sysMatch.username) || 0;
           const consumedGb = usedBytes / (1024 * 1024 * 1024);
-          const maxGb = parseFloat(sysMatch.bandwidthGb) || 0; // 0 = unlimited
+          const maxGb = parseFloat(sysMatch.bandwidthGb) || 0;
           const maxConn = parseInt(sysMatch.connLimit, 10) || 1;
 
           let status = 'active';
@@ -154,12 +156,45 @@ function handleStatusLookup(req, res) {
             maxConnections: maxConn,
             resellerName: 'Système / Terminal'
           };
-        } else {
-          searchError = "Aucun compte client SSH ou ZiVPN trouvé pour le nom d'utilisateur : '" + queryStr + "'";
         }
-      } catch (e) {
-        searchError = "Aucun compte client SSH ou ZiVPN trouvé pour : '" + queryStr + "'";
-      }
+      } catch (e) {}
+    }
+
+    // 3. Search in code_credentials (auto-generated SSH username in Premium Codes)
+    if (!resultData) {
+      try {
+        const credRow = db.prepare(`
+          SELECT cc.*, ac.code, ac.status as code_status, ac.expiry_date, ac.consumed_data_gb, ac.max_data_gb, ac.client_reference, r.username as reseller_name
+          FROM code_credentials cc
+          JOIN access_codes ac ON cc.access_code_id = ac.id
+          LEFT JOIN resellers r ON ac.reseller_id = r.id
+          WHERE UPPER(TRIM(cc.client_uuid_or_user)) = ?
+        `).get(cleanSearch);
+
+        if (credRow) {
+          const consumedGb = credRow.consumed_data_gb || 0;
+          const maxGb = credRow.max_data_gb || 0;
+          const percent = maxGb > 0 ? Math.min(100, Math.round((consumedGb / maxGb) * 100)) : 0;
+
+          resultData = {
+            type: 'Compte SSH Premium (' + credRow.client_uuid_or_user + ')',
+            identifier: credRow.client_uuid_or_user,
+            accessCode: credRow.code,
+            clientReference: credRow.client_reference || '',
+            status: credRow.code_status,
+            consumedGb: consumedGb.toFixed(2),
+            maxGb: maxGb > 0 ? maxGb.toFixed(2) : 'Illimité',
+            percent: percent,
+            expiryDate: credRow.expiry_date || 'Jamais',
+            maxConnections: 1,
+            resellerName: credRow.reseller_name || 'Admin'
+          };
+        }
+      } catch (e) {}
+    }
+
+    if (!resultData) {
+      searchError = "Aucun compte client SSH trouvé pour le nom d'utilisateur : '" + queryStr + "'";
     }
   }
 
