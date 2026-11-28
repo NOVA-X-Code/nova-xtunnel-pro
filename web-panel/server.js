@@ -124,40 +124,64 @@ function handleStatusLookup(req, res) {
       };
     }
 
-    // 2. Search in Terminal / System SSH users (/etc/novaxtunnel/users.db)
+    // 2. Search directly in Terminal / System users.db (/etc/novaxtunnel/users.db)
     if (!resultData) {
       try {
-        const sysUsers = systemLib.readUsersDb();
-        const sysMatch = sysUsers.find(u => u.username && u.username.trim().toUpperCase() === cleanSearch);
+        const fs = require('fs');
+        const dbPath = '/etc/novaxtunnel/users.db';
+        if (fs.existsSync(dbPath)) {
+          const raw = fs.readFileSync(dbPath, 'utf8');
+          const lines = raw.split(/\r?\n/);
+          for (const line of lines) {
+            const cleanLine = line.trim();
+            if (!cleanLine || cleanLine.startsWith('#')) continue;
+            const parts = cleanLine.split(':');
+            if (parts.length >= 2) {
+              const uName = parts[0].trim();
+              if (uName.toUpperCase() === cleanSearch) {
+                const uPass = parts[1] ? parts[1].trim() : '';
+                const uExp = parts[2] ? parts[2].trim() : 'Jamais';
+                const uConn = parts[3] ? parseInt(parts[3].trim(), 10) : 1;
+                const uBw = parts[4] ? parseFloat(parts[4].trim()) : 0;
 
-        if (sysMatch) {
-          const usedBytes = systemLib.readSshUsageBytes(sysMatch.username) || 0;
-          const consumedGb = usedBytes / (1024 * 1024 * 1024);
-          const maxGb = parseFloat(sysMatch.bandwidthGb) || 0;
-          const maxConn = parseInt(sysMatch.connLimit, 10) || 1;
+                const usageFile = `/etc/novaxtunnel/bandwidth/${uName}.usage`;
+                let usedBytes = 0;
+                if (fs.existsSync(usageFile)) {
+                  const uRaw = fs.readFileSync(usageFile, 'utf8').trim();
+                  usedBytes = parseInt(uRaw, 10) || 0;
+                }
 
-          let status = 'active';
-          if (sysMatch.expireDate && sysMatch.expireDate !== 'Never' && sysMatch.expireDate !== '') {
-            const expTs = new Date(sysMatch.expireDate + 'T23:59:59').getTime();
-            if (Date.now() > expTs) status = 'expired';
+                const consumedGb = usedBytes / (1024 * 1024 * 1024);
+                const maxGb = uBw || 0;
+                let status = 'active';
+
+                if (uExp && uExp !== 'Never' && uExp !== 'Jamais' && uExp !== '') {
+                  const expTs = new Date(uExp + 'T23:59:59').getTime();
+                  if (Date.now() > expTs) status = 'expired';
+                }
+                if (maxGb > 0 && consumedGb >= maxGb) status = 'depleted';
+
+                const percent = maxGb > 0 ? Math.min(100, Math.round((consumedGb / maxGb) * 100)) : 0;
+
+                resultData = {
+                  type: 'Compte SSH Système (Terminal)',
+                  identifier: uName,
+                  status: status,
+                  consumedGb: consumedGb.toFixed(2),
+                  maxGb: maxGb > 0 ? maxGb.toFixed(2) : 'Illimité',
+                  percent: percent,
+                  expiryDate: uExp || 'Jamais',
+                  maxConnections: uConn || 1,
+                  resellerName: 'Système / Terminal'
+                };
+                break;
+              }
+            }
           }
-          if (maxGb > 0 && consumedGb >= maxGb) status = 'depleted';
-
-          const percent = maxGb > 0 ? Math.min(100, Math.round((consumedGb / maxGb) * 100)) : 0;
-
-          resultData = {
-            type: 'Compte SSH Système',
-            identifier: sysMatch.username,
-            status: status,
-            consumedGb: consumedGb.toFixed(2),
-            maxGb: maxGb > 0 ? maxGb.toFixed(2) : 'Illimité',
-            percent: percent,
-            expiryDate: sysMatch.expireDate || 'Jamais',
-            maxConnections: maxConn,
-            resellerName: 'Système / Terminal'
-          };
         }
-      } catch (e) {}
+      } catch (e) {
+        console.error('Error reading users.db:', e.message);
+      }
     }
 
     // 3. Search in code_credentials (auto-generated SSH username in Premium Codes)
