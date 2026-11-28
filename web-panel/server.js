@@ -85,9 +85,10 @@ app.get('/', (req, res) => {
 // Public - no login required, just project/company info.
 app.get('/about', (req, res) => res.render('about'));
 
-// Public Client Status Lookup Page (Data Consumption & Expiration Date)
+// Public Client Status Lookup Page (Data Consumption & Expiration Date - SSH & ZiVPN Accounts Only)
 const db = require('./db/database');
 const clientsLib = require('./lib/clients');
+const systemLib = require('./lib/system');
 
 function handleStatusLookup(req, res) {
   const queryStr = (req.query.q || req.query.username || req.query.code || '').trim();
@@ -97,7 +98,7 @@ function handleStatusLookup(req, res) {
   if (queryStr.length > 0) {
     const cleanSearch = queryStr.toUpperCase();
 
-    // 1. Search in SSH/ZiVPN clients table
+    // 1. Search in Web Panel SSH/ZiVPN clients table
     const clientRow = db.prepare(`
       SELECT c.*, r.username as reseller_name
       FROM clients c
@@ -111,7 +112,7 @@ function handleStatusLookup(req, res) {
       const percent = maxGb > 0 ? Math.min(100, Math.round((consumedGb / maxGb) * 100)) : 0;
 
       resultData = {
-        type: clientRow.type.toUpperCase() === 'SSH' ? 'Compte SSH' : 'Compte ZiVPN',
+        type: clientRow.type.toUpperCase() === 'SSH' ? 'Compte Client SSH' : 'Compte Client ZiVPN',
         identifier: clientRow.identifier,
         status: clientRow.status,
         consumedGb: consumedGb.toFixed(2),
@@ -122,62 +123,48 @@ function handleStatusLookup(req, res) {
         resellerName: clientRow.reseller_name || 'Admin'
       };
     } else {
-      // 2. Search in Access Codes / Premium Codes table
-      const codeRow = db.prepare(`
-        SELECT ac.*, r.username as reseller_name
-        FROM access_codes ac
-        LEFT JOIN resellers r ON ac.reseller_id = r.id
-        WHERE UPPER(ac.code) = ? OR UPPER(ac.client_reference) = ?
-      `).get(cleanSearch, cleanSearch);
+      // 2. Search in System / Terminal-created SSH users (/etc/novaxtunnel/users.db)
+      try {
+        const sysUsers = systemLib.readUsersDb();
+        const sysMatch = sysUsers.find(u => u.username && u.username.toUpperCase() === cleanSearch);
 
-      if (codeRow) {
-        const consumedGb = codeRow.consumed_data_gb || 0;
-        const maxGb = codeRow.max_data_gb || 0;
-        const percent = maxGb > 0 ? Math.min(100, Math.round((consumedGb / maxGb) * 100)) : 0;
+        if (sysMatch) {
+          const usedBytes = systemLib.readSshUsageBytes(sysMatch.username) || 0;
+          const consumedGb = usedBytes / (1024 * 1024 * 1024);
+          const maxGb = parseFloat(sysMatch.bandwidthGb) || 0; // 0 = unlimited
+          const maxConn = parseInt(sysMatch.connLimit, 10) || 1;
 
-        resultData = {
-          type: 'Clé Premium',
-          identifier: codeRow.code,
-          clientReference: codeRow.client_reference || '',
-          status: codeRow.status,
-          consumedGb: consumedGb.toFixed(2),
-          maxGb: maxGb > 0 ? maxGb.toFixed(2) : 'Illimité',
-          percent: percent,
-          expiryDate: codeRow.expiry_date || 'Jamais',
-          maxConnections: codeRow.max_devices || 1,
-          resellerName: codeRow.reseller_name || 'Admin'
-        };
-      } else {
-        // 3. Search in code_credentials (for auto-generated SSH/V2Ray username or UUID)
-        const credRow = db.prepare(`
-          SELECT cc.*, ac.code, ac.status as code_status, ac.expiry_date, ac.consumed_data_gb, ac.max_data_gb, ac.client_reference, r.username as reseller_name
-          FROM code_credentials cc
-          JOIN access_codes ac ON cc.access_code_id = ac.id
-          LEFT JOIN resellers r ON ac.reseller_id = r.id
-          WHERE UPPER(cc.client_uuid_or_user) = ? OR UPPER(cc.client_email_tag) = ?
-        `).get(cleanSearch, cleanSearch);
+          let status = 'active';
+          if (sysMatch.expireDate && sysMatch.expireDate !== 'Never' && sysMatch.expireDate !== '') {
+            const expTs = new Date(sysMatch.expireDate + 'T23:59:59').getTime();
+            if (Date.now() > expTs) status = 'expired';
+          }
+          if (maxGb > 0 && consumedGb >= maxGb) status = 'depleted';
 
-        if (credRow) {
-          const consumedGb = credRow.consumed_data_gb || 0;
-          const maxGb = credRow.max_data_gb || 0;
           const percent = maxGb > 0 ? Math.min(100, Math.round((consumedGb / maxGb) * 100)) : 0;
 
           resultData = {
-            type: 'Compte Premium (' + credRow.client_uuid_or_user + ')',
-            identifier: credRow.client_uuid_or_user,
-            accessCode: credRow.code,
-            clientReference: credRow.client_reference || '',
-            status: credRow.code_status,
+            type: 'Compte SSH Système',
+            identifier: sysMatch.username,
+            status: status,
             consumedGb: consumedGb.toFixed(2),
             maxGb: maxGb > 0 ? maxGb.toFixed(2) : 'Illimité',
             percent: percent,
-            expiryDate: credRow.expiry_date || 'Jamais',
-            maxConnections: 1,
-            resellerName: credRow.reseller_name || 'Admin'
+            expiryDate: sysMatch.expireDate || 'Jamais',
+            maxConnections: maxConn,
+            resellerName: 'Système / Terminal'
           };
         } else {
-          searchError = "Aucun compte SSH, ZiVPN ou Code Premium trouvé pour : '" + queryStr + "'";
+          searchError = "Aucun compte client SSH ou ZiVPN trouvé pour le nom d'utilisateur : '" + queryStr + "'";
         }
+      } catch (e) {
+        searchError = "Aucun compte client SSH ou ZiVPN trouvé pour : '" + queryStr + "'";
+      }
+    }
+  }
+
+  res.render('status', { search: queryStr, clientData: resultData, error: searchError });
+}
       }
     }
   }

@@ -1,95 +1,124 @@
-<%- include('partials/head', { title: 'Vérification de Consommation & Expiration — NOVA XTUNNEL' }) %>
+<%- include('partials/head', { title: 'Vérification Solde Client SSH — NOVA XTUNNEL' }) %>
+
+<style>
+  :root {
+    --primary-gradient: linear-gradient(135deg, #7C5CFF 0%, #3B82F6 100%);
+    --success-gradient: linear-gradient(135deg, #22C55E 0%, #10B981 100%);
+  }
+
+  .btn-glow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 12px 22px;
+    border-radius: 12px;
+    font-size: 14px;
+    font-weight: 800;
+    color: #FFFFFF !important;
+    border: none;
+    cursor: pointer;
+    text-decoration: none;
+    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    letter-spacing: 0.3px;
+  }
+  .btn-glow-primary {
+    background: var(--primary-gradient);
+    box-shadow: 0 4px 20px rgba(124, 92, 255, 0.4);
+  }
+  .btn-glow-primary:hover {
+    transform: translateY(-2px) scale(1.02);
+    box-shadow: 0 8px 28px rgba(124, 92, 255, 0.6);
+  }
+</style>
 
 <div class="about-shell">
-  <div class="about-card" style="max-width:580px; width:100%;">
+  <div class="about-card" style="max-width:600px; width:100%;">
     <div class="about-logo">✧━━ 𝐍𝐎𝐕𝐀 𝐗𝐓𝐔𝐍𝐍𝐄𝐋 ━━✧</div>
-    <div class="about-tagline">📊 <%= lang === 'en' ? 'Data Consumption & Expiration Check' : 'Vérification de Consommation & Expiration' %></div>
-    <p class="about-quote"><%= lang === 'en' ? 'Enter your SSH Username, ZiVPN Password, or Premium Code to check your balance.' : 'Saisissez votre Identifiant SSH, Mot de passe ZiVPN ou Code Premium pour consulter votre solde.' %></p>
+    <div class="about-tagline">📊 <%= lang === 'en' ? 'SSH Client Balance & Expiration Check' : 'Consommation Data & Expiration Client SSH' %></div>
+    <p class="about-quote"><%= lang === 'en' ? 'Enter your exact SSH Username or ZiVPN Password to check your data balance and expiration date.' : 'Saisissez votre Identifiant SSH ou Mot de passe ZiVPN pour consulter votre solde de data et votre date d\'expiration.' %></p>
 
-    <div style="text-align:center; margin: -10px 0 16px; font-size: 12.5px;">
-      <a href="/lang/fr" style="color: <%= lang === 'fr' ? 'var(--text)' : 'var(--muted)' %>; font-weight: <%= lang === 'fr' ? '700' : '500' %>;">FR</a>
+    <div style="text-align:center; margin: -10px 0 20px; font-size: 13px;">
+      <a href="/lang/fr" style="color: <%= lang === 'fr' ? 'var(--text)' : 'var(--muted)' %>; font-weight: <%= lang === 'fr' ? '800' : '500' %>;">FR</a>
       <span style="color: var(--border);"> · </span>
-      <a href="/lang/en" style="color: <%= lang === 'en' ? 'var(--text)' : 'var(--muted)' %>; font-weight: <%= lang === 'en' ? '700' : '500' %>;">EN</a>
+      <a href="/lang/en" style="color: <%= lang === 'en' ? 'var(--text)' : 'var(--muted)' %>; font-weight: <%= lang === 'en' ? '800' : '500' %>;">EN</a>
     </div>
 
     <!-- Formulaire de recherche public -->
-    <form method="GET" action="/status" style="margin-bottom:24px;">
-      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+    <form method="GET" action="/status" style="margin-bottom:26px;">
+      <div style="display:flex; gap:12px; flex-wrap:wrap;">
         <input
           type="text"
           name="q"
           value="<%= typeof search !== 'undefined' ? search : '' %>"
-          placeholder="Ex: nom_utilisateur_ssh, mot_de_passe_zivpn, ou NOVA-XXXX-XXXX"
+          placeholder="<%= lang === 'en' ? 'Exact SSH Username (e.g. client01)' : 'Nom d\'utilisateur SSH exact (ex: client01)' %>"
           required
           class="form-control"
-          style="flex:1; min-width:240px; font-size:14px; padding:12px 16px; background:rgba(255,255,255,0.05); border:1px solid var(--border); border-radius:10px; color:#F8FAFC;"
+          style="flex:1; min-width:240px; font-size:14px; padding:14px 18px; background:rgba(255,255,255,0.05); border:1px solid var(--border); border-radius:12px; color:#F8FAFC;"
         />
-        <button type="submit" class="btn-glow btn-glow-success" style="padding:12px 24px; font-weight:800; font-size:14px;">
-          🔍 Vérifier
+        <button type="submit" class="btn-glow btn-glow-primary">
+          🔍 <%= lang === 'en' ? 'Check Balance' : 'Consulter Solde' %>
         </button>
       </div>
     </form>
 
     <% if (typeof error !== 'undefined' && error) { %>
-      <div style="background:rgba(239, 68, 68, 0.12); border:1px solid rgba(239, 68, 68, 0.3); color:#FCA5A5; padding:14px; border-radius:10px; font-size:13px; text-align:center; margin-bottom:20px;">
+      <div style="background:rgba(239, 68, 68, 0.12); border:1px solid rgba(239, 68, 68, 0.3); color:#FCA5A5; padding:16px; border-radius:12px; font-size:13px; text-align:center; margin-bottom:20px;">
         ⚠️ <%= error %>
       </div>
     <% } %>
 
     <% if (typeof clientData !== 'undefined' && clientData) { %>
-      <div style="background:rgba(15, 23, 42, 0.8); border:1px solid rgba(124, 92, 255, 0.3); border-radius:14px; padding:20px; text-align:left; box-shadow:0 8px 24px rgba(0,0,0,0.4);">
+      <div style="background:rgba(20, 20, 35, 0.85); border:1px solid rgba(124, 92, 255, 0.35); border-radius:16px; padding:24px; text-align:left; box-shadow:0 10px 30px rgba(0,0,0,0.5);">
 
         <!-- Header Identifiant & Statut -->
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:16px; border-bottom:1px solid var(--border); padding-bottom:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:20px; border-bottom:1px solid var(--border); padding-bottom:14px;">
           <div>
-            <div style="font-size:11px; color:#94A3B8; text-transform:uppercase; font-weight:700; letter-spacing:0.5px;"><%= clientData.type %></div>
-            <div style="font-size:18px; font-weight:900; color:#F8FAFC; font-family:monospace; margin-top:2px;"><%= clientData.identifier %></div>
-            <% if (clientData.clientReference) { %>
-              <div style="font-size:12px; color:#C4B5FD; margin-top:2px;">Réf: <%= clientData.clientReference %></div>
-            <% } %>
+            <div style="font-size:11px; color:#94A3B8; text-transform:uppercase; font-weight:800; letter-spacing:0.5px;"><%= clientData.type %></div>
+            <div style="font-size:20px; font-weight:900; color:#F8FAFC; font-family:monospace; margin-top:2px;"><%= clientData.identifier %></div>
           </div>
 
           <div>
             <% if (clientData.status === 'active') { %>
-              <span class="pill active" style="background:rgba(34,197,94,0.15); color:#4ADE80; font-weight:800; padding:6px 12px; font-size:12px; border-radius:20px;">🟢 Actif</span>
+              <span style="background:rgba(34,197,94,0.18); color:#4ADE80; font-weight:800; padding:8px 16px; font-size:13px; border-radius:20px; border:1px solid rgba(34,197,94,0.3);">🟢 Actif</span>
             <% } else if (clientData.status === 'depleted') { %>
-              <span class="pill depleted" style="background:rgba(245,158,11,0.15); color:#FBBF24; font-weight:800; padding:6px 12px; font-size:12px; border-radius:20px;">📦 Quota Épuisé</span>
+              <span style="background:rgba(245,158,11,0.18); color:#FBBF24; font-weight:800; padding:8px 16px; font-size:13px; border-radius:20px; border:1px solid rgba(245,158,11,0.3);">📦 Quota Épuisé</span>
             <% } else if (clientData.status === 'locked_expired' || clientData.status === 'expired') { %>
-              <span class="pill expired" style="background:rgba(239,68,68,0.15); color:#FCA5A5; font-weight:800; padding:6px 12px; font-size:12px; border-radius:20px;">🗓️ Expiré</span>
+              <span style="background:rgba(239,68,68,0.18); color:#FCA5A5; font-weight:800; padding:8px 16px; font-size:13px; border-radius:20px; border:1px solid rgba(239,68,68,0.3);">🗓️ Expiré</span>
             <% } else { %>
-              <span class="pill locked" style="background:rgba(239,68,68,0.15); color:#FCA5A5; font-weight:800; padding:6px 12px; font-size:12px; border-radius:20px;">🔒 Verrouillé</span>
+              <span style="background:rgba(239,68,68,0.18); color:#FCA5A5; font-weight:800; padding:8px 16px; font-size:13px; border-radius:20px; border:1px solid rgba(239,68,68,0.3);">🔒 Verrouillé</span>
             <% } %>
           </div>
         </div>
 
         <!-- Consommation Data & Barre de Progression -->
-        <div style="margin-bottom:20px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; font-size:13px;">
-            <span style="color:#94A3B8; font-weight:600;">Consommation Data</span>
-            <span style="font-weight:800; color:#F8FAFC; font-family:monospace;">
+        <div style="margin-bottom:22px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; font-size:13.5px;">
+            <span style="color:#94A3B8; font-weight:700;"><%= lang === 'en' ? 'Data Consumption' : 'Consommation Data' %></span>
+            <span style="font-weight:900; color:#F8FAFC; font-family:monospace; font-size:15px;">
               <%= clientData.consumedGb %> Go / <%= clientData.maxGb === 'Illimité' ? 'Illimité' : clientData.maxGb + ' Go' %>
             </span>
           </div>
 
-          <div style="width:100%; height:12px; background:rgba(255,255,255,0.08); border-radius:6px; overflow:hidden; border:1px solid rgba(255,255,255,0.05);">
-            <div style="width:<%= clientData.percent %>%; height:100%; background:linear-gradient(90deg, #7C5CFF, #22C55E); border-radius:6px; transition:width 0.5s ease;"></div>
+          <div style="width:100%; height:14px; background:rgba(255,255,255,0.08); border-radius:8px; overflow:hidden; border:1px solid rgba(255,255,255,0.1);">
+            <div style="width:<%= clientData.percent %>%; height:100%; background:linear-gradient(90deg, #7C5CFF 0%, #22C55E 100%); border-radius:8px; transition:width 0.6s cubic-bezier(0.4,0,0.2,1); box-shadow:0 0 12px rgba(124, 92, 255, 0.5);"></div>
           </div>
 
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px; font-size:11px; color:#94A3B8;">
-            <span>Utilisé: <%= clientData.percent %>%</span>
-            <span><%= clientData.maxGb === 'Illimité' ? 'Trafic Illimité' : (Math.max(0, parseFloat(clientData.maxGb) - parseFloat(clientData.consumedGb)).toFixed(2) + ' Go restants') %></span>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; font-size:11.5px; color:#94A3B8;">
+            <span>Utilisé : <b><%= clientData.percent %>%</b></span>
+            <span><b><%= clientData.maxGb === 'Illimité' ? 'Trafic Illimité' : (Math.max(0, parseFloat(clientData.maxGb) - parseFloat(clientData.consumedGb)).toFixed(2) + ' Go restants') %></b></span>
           </div>
         </div>
 
         <!-- Informations complémentaires -->
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; font-size:12px; background:rgba(255,255,255,0.02); padding:12px; border-radius:10px; border:1px solid var(--border);">
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; font-size:12.5px; background:rgba(255,255,255,0.025); padding:14px; border-radius:12px; border:1px solid var(--border);">
           <div>
-            <span style="color:#94A3B8;">📅 Expiration :</span>
-            <div style="font-weight:800; color:#F8FAFC; margin-top:2px; font-family:monospace;"><%= clientData.expiryDate %></div>
+            <span style="color:#94A3B8;">📅 <%= lang === 'en' ? 'Expiration Date:' : 'Date d\'Expiration :' %></span>
+            <div style="font-weight:900; color:#F8FAFC; margin-top:3px; font-family:monospace; font-size:14px;"><%= clientData.expiryDate %></div>
           </div>
           <div>
-            <span style="color:#94A3B8;">🔌 Appareils Max :</span>
-            <div style="font-weight:800; color:#F8FAFC; margin-top:2px; font-family:monospace;"><%= clientData.maxConnections %> appareil(s)</div>
+            <span style="color:#94A3B8;">🔌 <%= lang === 'en' ? 'Max Connections:' : 'Connexions Simultanées :' %></span>
+            <div style="font-weight:900; color:#F8FAFC; margin-top:3px; font-family:monospace; font-size:14px;"><%= clientData.maxConnections %> appareil(s)</div>
           </div>
         </div>
 
