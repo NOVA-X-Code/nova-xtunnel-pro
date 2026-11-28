@@ -165,12 +165,6 @@ function handleStatusLookup(req, res) {
 
   res.render('status', { search: queryStr, clientData: resultData, error: searchError });
 }
-      }
-    }
-  }
-
-  res.render('status', { search: queryStr, clientData: resultData, error: searchError });
-}
 
 app.get('/status', handleStatusLookup);
 app.get('/check', handleStatusLookup);
