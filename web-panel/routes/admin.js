@@ -1123,45 +1123,6 @@ router.post('/all-clients/create', (req, res) => {
     res.redirect('/admin/ssh-clients?error=' + encodeURIComponent(e.message));
   }
 });
-        const maxGb = parseFloat(u.bandwidthGb) || null;
-        const online = onlineCounts.get(u.username) || 0;
-
-        let status = 'active';
-        if (u.expireDate && u.expireDate !== 'Never' && u.expireDate !== '') {
-          const expTs = new Date(u.expireDate + 'T23:59:59').getTime();
-          if (Date.now() > expTs) status = 'locked_expired';
-        }
-        if (maxGb > 0 && consumedGb >= maxGb) status = 'locked_expired';
-
-        sysClients.push({
-          id: 'sys_' + u.username,
-          source: 'terminal',
-          type: 'SSH',
-          identifier: u.username,
-          creator: 'Système / Terminal',
-          reseller_id: null,
-          max_connections: parseInt(u.connLimit, 10) || 1,
-          quota_gb: maxGb > 0 ? maxGb : null,
-          consumed_gb: consumedGb,
-          expiry_date: u.expireDate || 'Jamais',
-          status: status,
-          online: online
-        });
-      }
-    });
-  } catch (e) {}
-
-  const allClients = [...webClients, ...sysClients];
-
-  res.render('admin/all_clients', {
-    clients: allClients,
-    error: req.query.error,
-    success: req.query.success
-  });
-}
-
-router.get('/ssh-clients', handleAllClientsRoute);
-router.get('/all-clients', handleAllClientsRoute);
 
 // Actions for All Clients Page
 router.post('/all-clients/:id/edit', (req, res) => {
