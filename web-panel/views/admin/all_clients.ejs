@@ -176,13 +176,24 @@
                       <span style="color:#64748B; font-size:12px;">⚪ 0 / <%= c.max_connections %></span>
                     <% } %>
                   </td>
-                  <td style="padding:16px 10px; font-family:monospace; font-weight:700;">
-                    <%= c.consumed_gb.toFixed(2) %> Go / <%= c.quota_gb ? c.quota_gb + ' Go' : 'Illimité' %>
+                  <td style="padding:14px 10px; min-width:170px;">
+                    <div style="font-family:monospace; font-weight:700; font-size:12px; margin-bottom:4px; color:#F8FAFC;">
+                      <%= c.consumed_gb.toFixed(2) %> Go / <%= c.quota_gb ? c.quota_gb + ' Go' : 'Illimité' %>
+                    </div>
+                    <% if (c.quota_gb > 0) { %>
+                      <% var pct = Math.min(100, Math.round((c.consumed_gb / c.quota_gb) * 100)); %>
+                      <div style="width:100%; height:6px; background:rgba(255,255,255,0.08); border-radius:3px; overflow:hidden;">
+                        <div style="width:<%= pct %>%; height:100%; background:linear-gradient(90deg, #7C5CFF, #22C55E); border-radius:3px;"></div>
+                      </div>
+                      <div style="font-size:10px; color:#94A3B8; margin-top:3px;"><%= pct %>% utilisé</div>
+                    <% } else { %>
+                      <div style="font-size:10px; color:#4ADE80;">Trafic Illimité</div>
+                    <% } %>
                   </td>
-                  <td style="padding:16px 10px; font-family:monospace; color:#94A3B8;">
+                  <td style="padding:14px 10px; font-family:monospace; color:#94A3B8;">
                     <%= c.expiry_date %>
                   </td>
-                  <td style="padding:16px 10px;">
+                  <td style="padding:14px 10px;">
                     <% if (c.status === 'active') { %>
                       <span class="badge badge-success">🟢 Actif</span>
                     <% } else if (c.status === 'depleted') { %>
@@ -193,20 +204,20 @@
                       <span class="badge badge-danger">🔒 Verrouillé</span>
                     <% } %>
                   </td>
-                  <td style="padding:16px 10px; text-align:right;">
-                    <div style="display:inline-flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
-                      <button class="btn small subtle" onclick='openEditModal(<%= JSON.stringify(c) %>)' title="Éditer le client">✏️ Éditer</button>
-                      <button class="btn small subtle" onclick='openPasswordModal(<%= JSON.stringify(c) %>)' title="Changer Mot de passe">🔑 Mdp</button>
-                      <form method="POST" action="/admin/all-clients/<%= c.id %>/reset-usage" style="display:inline;" onsubmit="return confirm('Réinitialiser la consommation de ce client à 0 Go ?');">
-                        <button type="submit" class="btn small subtle" title="Réinitialiser Data">🔄 Reset</button>
+                  <td style="padding:12px 10px; text-align:right;">
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px; max-width:170px; margin-left:auto;">
+                      <button class="btn small subtle" onclick='openEditModal(<%= JSON.stringify(c) %>)' style="padding:5px 8px; font-size:11px;" title="Éditer le client">✏️ Éditer</button>
+                      <button class="btn small subtle" onclick='openPasswordModal(<%= JSON.stringify(c) %>)' style="padding:5px 8px; font-size:11px;" title="Changer Mot de passe">🔑 Mdp</button>
+                      <form method="POST" action="/admin/all-clients/<%= c.id %>/reset-usage" style="display:contents;" onsubmit="return confirm('Réinitialiser la consommation à 0 Go ?');">
+                        <button type="submit" class="btn small subtle" style="padding:5px 8px; font-size:11px;" title="Réinitialiser Data">🔄 Reset</button>
                       </form>
-                      <form method="POST" action="/admin/all-clients/<%= c.id %>/toggle-lock" style="display:inline;">
-                        <button type="submit" class="btn small <%= c.status === 'active' ? 'warn' : 'subtle' %>">
-                          <%= c.status === 'active' ? '🔒 Verrouiller' : '🔓 Déverrouiller' %>
+                      <form method="POST" action="/admin/all-clients/<%= c.id %>/toggle-lock" style="display:contents;">
+                        <button type="submit" class="btn small <%= c.status === 'active' ? 'warn' : 'subtle' %>" style="padding:5px 8px; font-size:11px;">
+                          <%= c.status === 'active' ? '🔒 Lock' : '🔓 Unlock' %>
                         </button>
                       </form>
-                      <form method="POST" action="/admin/all-clients/<%= c.id %>/delete" style="display:inline;" onsubmit="return confirm('Supprimer définitivement ce compte client ?');">
-                        <button type="submit" class="btn small danger">🗑️</button>
+                      <form method="POST" action="/admin/all-clients/<%= c.id %>/delete" style="display:contents;" onsubmit="return confirm('Supprimer définitivement ce compte ?');">
+                        <button type="submit" class="btn small danger" style="padding:5px 8px; font-size:11px; grid-column: span 2;">🗑️ Supprimer</button>
                       </form>
                     </div>
                   </td>

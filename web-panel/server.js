@@ -98,13 +98,15 @@ function handleStatusLookup(req, res) {
   if (queryStr.length > 0) {
     const cleanSearch = queryStr.toUpperCase();
 
-    // 1. Search in Web Panel SSH clients table ONLY
-    const clientRow = db.prepare(`
+    // --- PASS 1: EXACT CASE MATCH (Sensitive to uppercase/lowercase if distinct accounts exist) ---
+
+    // 1A. Search in Web Panel SSH clients table (Exact Case Match)
+    let clientRow = db.prepare(`
       SELECT c.*, r.username as reseller_name
       FROM clients c
       LEFT JOIN resellers r ON c.reseller_id = r.id
-      WHERE c.deleted = 0 AND LOWER(c.type) = 'ssh' AND (UPPER(TRIM(c.identifier)) = ? OR UPPER(TRIM(c.identifier)) = ?)
-    `).get(queryStr, cleanSearch);
+      WHERE c.deleted = 0 AND LOWER(c.type) = 'ssh' AND TRIM(c.identifier) = ?
+    `).get(queryStr);
 
     if (clientRow) {
       const consumedGb = clientsLib.clientUsageGb(clientRow) || 0;
@@ -124,7 +126,7 @@ function handleStatusLookup(req, res) {
       };
     }
 
-    // 2. Search directly in Terminal / System users.db (/etc/novaxtunnel/users.db)
+    // 1B. Search in Terminal / System users.db (/etc/novaxtunnel/users.db) (Exact Case Match)
     if (!resultData) {
       try {
         const fs = require('fs');
@@ -138,8 +140,7 @@ function handleStatusLookup(req, res) {
             const parts = cleanLine.split(':');
             if (parts.length >= 2) {
               const uName = parts[0].trim();
-              if (uName.toUpperCase() === cleanSearch) {
-                const uPass = parts[1] ? parts[1].trim() : '';
+              if (uName === queryStr) { // Exact Case Match
                 const uExp = parts[2] ? parts[2].trim() : 'Jamais';
                 const uConn = parts[3] ? parseInt(parts[3].trim(), 10) : 1;
                 const uBw = parts[4] ? parseFloat(parts[4].trim()) : 0;
@@ -179,40 +180,90 @@ function handleStatusLookup(req, res) {
             }
           }
         }
-      } catch (e) {
-        console.error('Error reading users.db:', e.message);
+      } catch (e) {}
+    }
+
+    // --- PASS 2: CASE-INSENSITIVE FALLBACK (If no exact case match was found) ---
+
+    if (!resultData) {
+      clientRow = db.prepare(`
+        SELECT c.*, r.username as reseller_name
+        FROM clients c
+        LEFT JOIN resellers r ON c.reseller_id = r.id
+        WHERE c.deleted = 0 AND LOWER(c.type) = 'ssh' AND UPPER(TRIM(c.identifier)) = ?
+      `).get(cleanSearch);
+
+      if (clientRow) {
+        const consumedGb = clientsLib.clientUsageGb(clientRow) || 0;
+        const maxGb = clientRow.quota_gb || 0;
+        const percent = maxGb > 0 ? Math.min(100, Math.round((consumedGb / maxGb) * 100)) : 0;
+
+        resultData = {
+          type: 'Compte Client SSH',
+          identifier: clientRow.identifier,
+          status: clientRow.status,
+          consumedGb: consumedGb.toFixed(2),
+          maxGb: maxGb > 0 ? maxGb.toFixed(2) : 'Illimité',
+          percent: percent,
+          expiryDate: clientRow.expiry_date || 'Jamais',
+          maxConnections: clientRow.max_connections || 1,
+          resellerName: clientRow.reseller_name || 'Admin'
+        };
       }
     }
 
-    // 3. Search in code_credentials (auto-generated SSH username in Premium Codes)
     if (!resultData) {
       try {
-        const credRow = db.prepare(`
-          SELECT cc.*, ac.code, ac.status as code_status, ac.expiry_date, ac.consumed_data_gb, ac.max_data_gb, ac.client_reference, r.username as reseller_name
-          FROM code_credentials cc
-          JOIN access_codes ac ON cc.access_code_id = ac.id
-          LEFT JOIN resellers r ON ac.reseller_id = r.id
-          WHERE UPPER(TRIM(cc.client_uuid_or_user)) = ?
-        `).get(cleanSearch);
+        const fs = require('fs');
+        const dbPath = '/etc/novaxtunnel/users.db';
+        if (fs.existsSync(dbPath)) {
+          const raw = fs.readFileSync(dbPath, 'utf8');
+          const lines = raw.split(/\r?\n/);
+          for (const line of lines) {
+            const cleanLine = line.trim();
+            if (!cleanLine || cleanLine.startsWith('#')) continue;
+            const parts = cleanLine.split(':');
+            if (parts.length >= 2) {
+              const uName = parts[0].trim();
+              if (uName.toUpperCase() === cleanSearch) { // Case Insensitive Match
+                const uExp = parts[2] ? parts[2].trim() : 'Jamais';
+                const uConn = parts[3] ? parseInt(parts[3].trim(), 10) : 1;
+                const uBw = parts[4] ? parseFloat(parts[4].trim()) : 0;
 
-        if (credRow) {
-          const consumedGb = credRow.consumed_data_gb || 0;
-          const maxGb = credRow.max_data_gb || 0;
-          const percent = maxGb > 0 ? Math.min(100, Math.round((consumedGb / maxGb) * 100)) : 0;
+                const usageFile = `/etc/novaxtunnel/bandwidth/${uName}.usage`;
+                let usedBytes = 0;
+                if (fs.existsSync(usageFile)) {
+                  const uRaw = fs.readFileSync(usageFile, 'utf8').trim();
+                  usedBytes = parseInt(uRaw, 10) || 0;
+                }
 
-          resultData = {
-            type: 'Compte SSH Premium (' + credRow.client_uuid_or_user + ')',
-            identifier: credRow.client_uuid_or_user,
-            accessCode: credRow.code,
-            clientReference: credRow.client_reference || '',
-            status: credRow.code_status,
-            consumedGb: consumedGb.toFixed(2),
-            maxGb: maxGb > 0 ? maxGb.toFixed(2) : 'Illimité',
-            percent: percent,
-            expiryDate: credRow.expiry_date || 'Jamais',
-            maxConnections: 1,
-            resellerName: credRow.reseller_name || 'Admin'
-          };
+                const consumedGb = usedBytes / (1024 * 1024 * 1024);
+                const maxGb = uBw || 0;
+                let status = 'active';
+
+                if (uExp && uExp !== 'Never' && uExp !== 'Jamais' && uExp !== '') {
+                  const expTs = new Date(uExp + 'T23:59:59').getTime();
+                  if (Date.now() > expTs) status = 'expired';
+                }
+                if (maxGb > 0 && consumedGb >= maxGb) status = 'depleted';
+
+                const percent = maxGb > 0 ? Math.min(100, Math.round((consumedGb / maxGb) * 100)) : 0;
+
+                resultData = {
+                  type: 'Compte SSH Système (Terminal)',
+                  identifier: uName,
+                  status: status,
+                  consumedGb: consumedGb.toFixed(2),
+                  maxGb: maxGb > 0 ? maxGb.toFixed(2) : 'Illimité',
+                  percent: percent,
+                  expiryDate: uExp || 'Jamais',
+                  maxConnections: uConn || 1,
+                  resellerName: 'Système / Terminal'
+                };
+                break;
+              }
+            }
+          }
         }
       } catch (e) {}
     }
