@@ -3,10 +3,14 @@
 
 const DICT = {
   'nav.admin_group': { fr: 'Administration', en: 'Administration' },
-  'nav.resellers': { fr: 'Resellers', en: 'Resellers' },
+  'nav.resellers': { fr: 'Resellers Serveurs', en: 'Server Resellers' },
+  'nav.reseller_servers': { fr: 'Resellers Serveurs', en: 'Server Resellers' },
+  'nav.resellers_servers': { fr: 'Resellers Serveurs', en: 'Server Resellers' },
   'nav.system': { fr: 'Système', en: 'System' },
   'nav.app_server': { fr: 'App Server', en: 'App Server' },
-  'nav.premium_codes': { fr: 'Code Premium', en: 'Premium Codes' },
+  'nav.premium_codes': { fr: 'Codes Premium', en: 'Premium Codes' },
+  'nav.ssh_clients': { fr: 'Comptes SSH & ZiVPN', en: 'SSH & ZiVPN Accounts' },
+  'nav.server_accounts': { fr: 'Comptes Serveur', en: 'Server Accounts' },
 
   'premium.title': { fr: 'Gestion des Codes Premium', en: 'Premium Codes Management' },
   'premium.subtitle': { fr: 'Générez et gérez les clés d\'accès Premium avec suivi de la consommation en temps réel.', en: 'Generate and manage Premium access keys with real-time data tracking.' },

@@ -953,11 +953,13 @@ function handleAllClientsRoute(req, res) {
   const webClients = dbClients.map(c => {
     const usageGb = clientsLib.clientUsageGb(c) || 0;
     const online = c.type === 'ssh' ? (onlineCounts.get(c.identifier) || 0) : 0;
+    const pwd = clientsLib.getClientPassword(c) || '••••••••';
     return {
       id: c.id,
       source: 'web',
       type: c.type.toUpperCase(),
       identifier: c.identifier,
+      password: pwd,
       creator: c.reseller_name || 'Admin Direct',
       reseller_id: c.reseller_id,
       max_connections: c.max_connections || 1,
@@ -968,6 +970,20 @@ function handleAllClientsRoute(req, res) {
       online: online
     };
   });
+
+  // Read shadow file to detect locked system users
+  let lockedShadowSet = new Set();
+  try {
+    if (fs.existsSync('/etc/shadow')) {
+      const shadowLines = fs.readFileSync('/etc/shadow', 'utf8').split('\n');
+      for (const sline of shadowLines) {
+        const sp = sline.split(':');
+        if (sp[0] && sp[1] && (sp[1].startsWith('!') || sp[1] === '*')) {
+          lockedShadowSet.add(sp[0]);
+        }
+      }
+    }
+  } catch (e) {}
 
   // 2. Get Terminal System Users (/etc/novaxtunnel/users.db)
   let sysClients = [];
@@ -983,6 +999,7 @@ function handleAllClientsRoute(req, res) {
         if (parts.length >= 2) {
           const uName = parts[0].trim();
           if (!existingWebUsernames.has(uName.toUpperCase())) {
+            const uPass = parts[1] ? parts[1].trim() : '••••••••';
             const uExp = parts[2] ? parts[2].trim() : 'Jamais';
             const uConn = parts[3] ? parseInt(parts[3].trim(), 10) : 1;
             const uBw = parts[4] ? parseFloat(parts[4].trim()) : null;
@@ -999,17 +1016,20 @@ function handleAllClientsRoute(req, res) {
             const online = onlineCounts.get(uName) || 0;
 
             let status = 'active';
-            if (uExp && uExp !== 'Never' && uExp !== 'Jamais' && uExp !== '') {
+            if (lockedShadowSet.has(uName)) {
+              status = 'locked_manual';
+            } else if (uExp && uExp !== 'Never' && uExp !== 'Jamais' && uExp !== '') {
               const expTs = new Date(uExp + 'T23:59:59').getTime();
               if (Date.now() > expTs) status = 'locked_expired';
             }
-            if (maxGb > 0 && consumedGb >= maxGb) status = 'locked_expired';
+            if (maxGb > 0 && consumedGb >= maxGb) status = 'depleted';
 
             sysClients.push({
               id: 'sys_' + uName,
               source: 'terminal',
               type: 'SSH',
               identifier: uName,
+              password: uPass,
               creator: 'Système / Terminal',
               reseller_id: null,
               max_connections: uConn || 1,
@@ -1167,7 +1187,25 @@ router.post('/all-clients/:id/toggle-lock', (req, res) => {
     const systemLib = require('../lib/system');
     if (idStr.startsWith('sys_')) {
       const sysUsername = idStr.replace('sys_', '');
-      systemLib.lockSshUser(sysUsername);
+      let isLocked = false;
+      try {
+        if (fs.existsSync('/etc/shadow')) {
+          const shadowLines = fs.readFileSync('/etc/shadow', 'utf8').split('\n');
+          for (const sline of shadowLines) {
+            const sp = sline.split(':');
+            if (sp[0] === sysUsername && sp[1] && (sp[1].startsWith('!') || sp[1] === '*')) {
+              isLocked = true;
+              break;
+            }
+          }
+        }
+      } catch (e) {}
+
+      if (isLocked) {
+        systemLib.unlockSshUser(sysUsername);
+      } else {
+        systemLib.lockSshUser(sysUsername);
+      }
     } else {
       const client = db.prepare('SELECT * FROM clients WHERE id = ?').get(idStr);
       if (client) {

@@ -232,7 +232,8 @@
                     <% } %>
                   </td>
                   <td style="padding:12px 10px; text-align:right;">
-                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px; max-width:170px; margin-left:auto;">
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px; max-width:180px; margin-left:auto;">
+                      <button class="btn small subtle" onclick='openInfoModal(<%= JSON.stringify(c) %>)' style="padding:5px 8px; font-size:11px;" title="Détails du compte">ℹ️ Info</button>
                       <button class="btn small subtle" onclick='openEditModal(<%= JSON.stringify(c) %>)' style="padding:5px 8px; font-size:11px;" title="Éditer le client">✏️ Éditer</button>
                       <button class="btn small subtle" onclick='openPasswordModal(<%= JSON.stringify(c) %>)' style="padding:5px 8px; font-size:11px;" title="Changer Mot de passe">🔑 Mdp</button>
                       <form method="POST" action="/admin/all-clients/<%= c.id %>/reset-usage" style="display:contents;" onsubmit="return confirm('Réinitialiser la consommation à 0 Go ?');">
@@ -244,7 +245,7 @@
                         </button>
                       </form>
                       <form method="POST" action="/admin/all-clients/<%= c.id %>/delete" style="display:contents;" onsubmit="return confirm('Supprimer définitivement ce compte ?');">
-                        <button type="submit" class="btn small danger" style="padding:5px 8px; font-size:11px; grid-column: span 2;">🗑️ Supprimer</button>
+                        <button type="submit" class="btn small danger" style="padding:5px 8px; font-size:11px;">🗑️ Suppr.</button>
                       </form>
                     </div>
                   </td>
@@ -361,7 +362,95 @@
     </div>
   </div>
 
+  <!-- MODAL CLIENT INFO -->
+  <div class="modal-overlay" id="modalClientInfo">
+    <div class="modal-content">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+        <h3 style="margin:0; font-size:18px; font-weight:800;" id="infoModalTitle">ℹ️ Détails du Compte</h3>
+        <button onclick="closeModal('modalClientInfo')" class="btn small subtle">✕</button>
+      </div>
+      <div style="background:rgba(255,255,255,0.03); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:20px;">
+        <div style="margin-bottom:12px;">
+          <span style="font-size:11px; color:#94A3B8; font-weight:700; text-transform:uppercase;">Identifiant / Username :</span>
+          <div style="font-size:16px; font-weight:900; color:#F8FAFC; font-family:monospace; margin-top:2px;" id="infoUsernameStr"></div>
+        </div>
+        <div style="margin-bottom:12px;">
+          <span style="font-size:11px; color:#94A3B8; font-weight:700; text-transform:uppercase;">Mot de passe :</span>
+          <div style="font-size:16px; font-weight:900; color:#38BDF8; font-family:monospace; margin-top:2px;" id="infoPasswordStr"></div>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; font-size:12px; border-top:1px solid var(--border); padding-top:12px; margin-top:12px;">
+          <div>
+            <span style="color:#94A3B8;">Type :</span>
+            <div style="font-weight:800; color:#F8FAFC;" id="infoTypeStr"></div>
+          </div>
+          <div>
+            <span style="color:#94A3B8;">Créateur :</span>
+            <div style="font-weight:800; color:#C4B5FD;" id="infoCreatorStr"></div>
+          </div>
+          <div>
+            <span style="color:#94A3B8;">Data Consommée :</span>
+            <div style="font-weight:800; color:#F8FAFC;" id="infoDataStr"></div>
+          </div>
+          <div>
+            <span style="color:#94A3B8;">Date Expiration :</span>
+            <div style="font-weight:800; color:#F8FAFC;" id="infoExpiryStr"></div>
+          </div>
+          <div>
+            <span style="color:#94A3B8;">Connexions Max :</span>
+            <div style="font-weight:800; color:#F8FAFC;" id="infoMaxConnStr"></div>
+          </div>
+          <div>
+            <span style="color:#94A3B8;">Statut :</span>
+            <div style="font-weight:800;" id="infoStatusStr"></div>
+          </div>
+        </div>
+      </div>
+      <div style="display:flex; justify-content:space-between; gap:10px;">
+        <button type="button" class="btn-glow btn-glow-primary" onclick="copyClientInfoText()">📋 Copier les Identifiants</button>
+        <button type="button" onclick="closeModal('modalClientInfo')" class="btn subtle">Fermer</button>
+      </div>
+    </div>
+  </div>
+
   <script>
+    var currentInfoClient = null;
+
+    function openInfoModal(c) {
+      currentInfoClient = c;
+      document.getElementById('infoModalTitle').innerText = 'ℹ️ Détails de ' + c.identifier;
+      document.getElementById('infoUsernameStr').innerText = c.identifier;
+      document.getElementById('infoPasswordStr').innerText = c.password || '••••••••';
+      document.getElementById('infoTypeStr').innerText = c.type;
+      document.getElementById('infoCreatorStr').innerText = c.creator;
+      document.getElementById('infoDataStr').innerText = (c.consumed_gb || 0).toFixed(2) + ' Go / ' + (c.quota_gb ? c.quota_gb + ' Go' : 'Illimité');
+      document.getElementById('infoExpiryStr').innerText = c.expiry_date || 'Jamais';
+      document.getElementById('infoMaxConnStr').innerText = (c.max_connections || 1) + ' appareil(s)';
+
+      var st = c.status;
+      var statusHtml = '<span class="badge badge-success">🟢 Actif</span>';
+      if (st === 'depleted') statusHtml = '<span class="badge badge-orange">📦 Quota Épuisé</span>';
+      else if (st === 'locked_expired' || st === 'expired') statusHtml = '<span class="badge badge-danger">🗓️ Expiré</span>';
+      else if (st === 'locked_manual' || st === 'locked') statusHtml = '<span class="badge badge-danger">🔒 Verrouillé</span>';
+      document.getElementById('infoStatusStr').innerHTML = statusHtml;
+
+      openModal('modalClientInfo');
+    }
+
+    function copyClientInfoText() {
+      if (!currentInfoClient) return;
+      var text = "🚀 COMPTE " + currentInfoClient.type + " - NOVA XTUNNEL\n" +
+                 "👤 Username: " + currentInfoClient.identifier + "\n" +
+                 "🔑 Password: " + (currentInfoClient.password || '••••••••') + "\n" +
+                 "📅 Expiration: " + (currentInfoClient.expiry_date || 'Jamais') + "\n" +
+                 "🔌 Connexions: " + (currentInfoClient.max_connections || 1) + " appareil(s)\n" +
+                 "📊 Quota: " + (currentInfoClient.consumed_gb || 0).toFixed(2) + " Go / " + (currentInfoClient.quota_gb ? currentInfoClient.quota_gb + " Go" : "Illimité");
+
+      navigator.clipboard.writeText(text).then(function() {
+        alert("✅ Identifiants copiés dans le presse-papier !");
+      }).catch(function() {
+        alert("Copie : \n\n" + text);
+      });
+    }
     document.addEventListener('DOMContentLoaded', function() {
       var saved = localStorage.getItem('last_all_clients_search');
       var input = document.getElementById('allClientSearch');
