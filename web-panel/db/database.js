@@ -182,6 +182,23 @@ try {
   if (!/duplicate column/i.test(e.message)) throw e;
 }
 
+try {
+  db.exec('ALTER TABLE resellers ADD COLUMN consumed_data_gb REAL DEFAULT 0');
+} catch (e) {
+  if (!/duplicate column/i.test(e.message)) throw e;
+}
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS usage_reports (
+  access_code_id INTEGER NOT NULL,
+  report_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (access_code_id, report_id)
+);
+`);
+
+// Clean up any old decremented reseller quotas with long floating point decimals
+
 // Clean up any old decremented reseller quotas with long floating point decimals
 try {
   db.prepare('UPDATE resellers SET data_quota_gb = ROUND(data_quota_gb, 1) WHERE data_quota_gb IS NOT NULL').run();

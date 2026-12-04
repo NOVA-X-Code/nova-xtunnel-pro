@@ -925,4 +925,192 @@ router.post('/system/torrent-block', (req, res) => {
   }
 });
 
+// Admin All SSH & ZiVPN Clients Management Page
+function handleAllClientsRoute(req, res) {
+  const systemLib = require('../lib/system');
+  const onlineCounts = systemLib.getOnlineSshCounts();
+
+  // 1. Get Web Panel Clients
+  const dbClients = db.prepare(`
+    SELECT c.*, r.username as reseller_name
+    FROM clients c
+    LEFT JOIN resellers r ON c.reseller_id = r.id
+    WHERE c.deleted = 0
+    ORDER BY c.created_at DESC
+  `).all();
+
+  const webClients = dbClients.map(c => {
+    const usageGb = clientsLib.clientUsageGb(c) || 0;
+    const online = c.type === 'ssh' ? (onlineCounts.get(c.identifier) || 0) : 0;
+    return {
+      id: c.id,
+      source: 'web',
+      type: c.type.toUpperCase(),
+      identifier: c.identifier,
+      creator: c.reseller_name || 'Admin Direct',
+      reseller_id: c.reseller_id,
+      max_connections: c.max_connections || 1,
+      quota_gb: c.quota_gb,
+      consumed_gb: usageGb,
+      expiry_date: c.expiry_date || 'Jamais',
+      status: c.status,
+      online: online
+    };
+  });
+
+  // 2. Get Terminal System Users (/etc/novaxtunnel/users.db)
+  let sysClients = [];
+  try {
+    const sysUsers = systemLib.readUsersDb();
+    const existingWebUsernames = new Set(dbClients.map(c => c.identifier.toUpperCase()));
+
+    sysUsers.forEach((u) => {
+      if (u.username && !existingWebUsernames.has(u.username.toUpperCase())) {
+        const usedBytes = systemLib.readSshUsageBytes(u.username) || 0;
+        const consumedGb = usedBytes / (1024 * 1024 * 1024);
+        const maxGb = parseFloat(u.bandwidthGb) || null;
+        const online = onlineCounts.get(u.username) || 0;
+
+        let status = 'active';
+        if (u.expireDate && u.expireDate !== 'Never' && u.expireDate !== '') {
+          const expTs = new Date(u.expireDate + 'T23:59:59').getTime();
+          if (Date.now() > expTs) status = 'locked_expired';
+        }
+        if (maxGb > 0 && consumedGb >= maxGb) status = 'locked_expired';
+
+        sysClients.push({
+          id: 'sys_' + u.username,
+          source: 'terminal',
+          type: 'SSH',
+          identifier: u.username,
+          creator: 'Système / Terminal',
+          reseller_id: null,
+          max_connections: parseInt(u.connLimit, 10) || 1,
+          quota_gb: maxGb > 0 ? maxGb : null,
+          consumed_gb: consumedGb,
+          expiry_date: u.expireDate || 'Jamais',
+          status: status,
+          online: online
+        });
+      }
+    });
+  } catch (e) {}
+
+  const allClients = [...webClients, ...sysClients];
+
+  res.render('admin/all_clients', {
+    clients: allClients,
+    error: req.query.error,
+    success: req.query.success
+  });
+}
+
+router.get('/ssh-clients', handleAllClientsRoute);
+router.get('/all-clients', handleAllClientsRoute);
+
+// Actions for All Clients Page
+router.post('/all-clients/:id/edit', (req, res) => {
+  const idStr = String(req.params.id);
+  try {
+    const systemLib = require('../lib/system');
+    const { quotaGb, expiryDate, maxConnections } = req.body;
+    const newQuota = quotaGb === '' || quotaGb == null ? null : parseFloat(quotaGb);
+    const newExpiry = expiryDate ? expiryDate.trim() : null;
+    const newMaxConn = parseInt(maxConnections, 10) || 1;
+
+    if (idStr.startsWith('sys_')) {
+      const sysUsername = idStr.replace('sys_', '');
+      systemLib.renewSshUser(sysUsername, newExpiry, newMaxConn, newQuota == null ? 0 : newQuota);
+    } else {
+      clientsLib.editClient(idStr, { quotaGb: newQuota, expiryDate: newExpiry, maxConnections: newMaxConn }, actorFrom(req));
+    }
+    res.redirect('/admin/ssh-clients?success=' + encodeURIComponent('Compte client mis à jour.'));
+  } catch (e) {
+    res.redirect('/admin/ssh-clients?error=' + encodeURIComponent(e.message));
+  }
+});
+
+router.post('/all-clients/:id/change-password', (req, res) => {
+  const idStr = String(req.params.id);
+  try {
+    const systemLib = require('../lib/system');
+    const zivpnLib = require('../lib/zivpn');
+    const newPwd = req.body.newPassword ? req.body.newPassword.trim() : '';
+
+    if (!newPwd || newPwd.length < 4) throw new Error('Mot de passe trop court (min. 4 caractères).');
+
+    if (idStr.startsWith('sys_')) {
+      const sysUsername = idStr.replace('sys_', '');
+      systemLib.changeSshPassword(sysUsername, newPwd);
+    } else {
+      const client = db.prepare('SELECT * FROM clients WHERE id = ?').get(idStr);
+      if (client) {
+        if (client.type === 'ssh') {
+          systemLib.changeSshPassword(client.identifier, newPwd);
+        } else if (client.type === 'zivpn') {
+          zivpn.addPassword(newPwd, { expires: client.expiry_date || null, quota_gb: client.quota_gb || 0 });
+        }
+      }
+    }
+    res.redirect('/admin/ssh-clients?success=' + encodeURIComponent('Mot de passe mis à jour.'));
+  } catch (e) {
+    res.redirect('/admin/ssh-clients?error=' + encodeURIComponent(e.message));
+  }
+});
+
+router.post('/all-clients/:id/reset-usage', (req, res) => {
+  const idStr = String(req.params.id);
+  try {
+    const systemLib = require('../lib/system');
+    if (idStr.startsWith('sys_')) {
+      const sysUsername = idStr.replace('sys_', '');
+      systemLib.resetSshUsage(sysUsername);
+    } else {
+      clientsLib.resetClientUsage(idStr, actorFrom(req));
+    }
+    res.redirect('/admin/ssh-clients?success=' + encodeURIComponent('Consommation du client réinitialisée.'));
+  } catch (e) {
+    res.redirect('/admin/ssh-clients?error=' + encodeURIComponent(e.message));
+  }
+});
+
+router.post('/all-clients/:id/toggle-lock', (req, res) => {
+  const idStr = String(req.params.id);
+  try {
+    const systemLib = require('../lib/system');
+    if (idStr.startsWith('sys_')) {
+      const sysUsername = idStr.replace('sys_', '');
+      systemLib.lockSshUser(sysUsername);
+    } else {
+      const client = db.prepare('SELECT * FROM clients WHERE id = ?').get(idStr);
+      if (client) {
+        if (client.status === 'active') {
+          clientsLib.lockClient(client.id, actorFrom(req));
+        } else {
+          clientsLib.unlockClient(client.id, actorFrom(req));
+        }
+      }
+    }
+    res.redirect('/admin/ssh-clients?success=' + encodeURIComponent('Statut du client mis à jour.'));
+  } catch (e) {
+    res.redirect('/admin/ssh-clients?error=' + encodeURIComponent(e.message));
+  }
+});
+
+router.post('/all-clients/:id/delete', (req, res) => {
+  const idStr = String(req.params.id);
+  try {
+    const systemLib = require('../lib/system');
+    if (idStr.startsWith('sys_')) {
+      const sysUsername = idStr.replace('sys_', '');
+      systemLib.deleteSshUser(sysUsername);
+    } else {
+      clientsLib.deleteClient(idStr, actorFrom(req));
+    }
+    res.redirect('/admin/ssh-clients?success=' + encodeURIComponent('Compte client supprimé.'));
+  } catch (e) {
+    res.redirect('/admin/ssh-clients?error=' + encodeURIComponent(e.message));
+  }
+});
+
 module.exports = router;

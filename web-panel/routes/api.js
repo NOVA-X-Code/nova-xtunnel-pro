@@ -16,33 +16,41 @@ function verifyAppSignature(req, res, next) {
   const timestamp = req.headers['x-novax-timestamp'];
   const signature = req.headers['x-novax-signature'];
 
-  if (timestamp && signature) {
-    const now = Date.now();
-    const reqTime = parseInt(timestamp, 10);
-    if (isNaN(reqTime) || Math.abs(now - reqTime) > 10 * 60 * 1000) {
-      return res.status(403).json({
-        status: 'error',
-        message: 'Accès refusé : Horodatage expiré.'
-      });
-    }
-
-    const path = req.originalUrl || req.path;
-    const dataToSign = `${timestamp}:${path}`;
-    const expectedSignature = crypto
-      .createHmac('sha256', APP_HMAC_SECRET)
-      .update(dataToSign)
-      .digest('hex');
-
-    const sigBuffer = Buffer.from(signature, 'utf-8');
-    const expectedBuffer = Buffer.from(expectedSignature, 'utf-8');
-
-    if (sigBuffer.length !== expectedBuffer.length || !crypto.timingSafeEqual(sigBuffer, expectedBuffer)) {
-      return res.status(403).json({
-        status: 'error',
-        message: 'Accès refusé : Signature d\'application invalide.'
-      });
-    }
+  if (!timestamp || !signature) {
+    return res.status(403).json({
+      status: 'error',
+      message: 'Accès refusé : Signature d\'application Android requise.'
+    });
   }
+
+  const now = Date.now();
+  const reqTime = parseInt(timestamp, 10);
+  if (isNaN(reqTime) || Math.abs(now - reqTime) > 10 * 60 * 1000) {
+    return res.status(403).json({
+      status: 'error',
+      message: 'Accès refusé : Horodatage expiré.'
+    });
+  }
+
+  const path = req.originalUrl || req.path;
+  const dataToSign = `${timestamp}:${path}`;
+  const expectedSignature = crypto
+    .createHmac('sha256', APP_HMAC_SECRET)
+    .update(dataToSign)
+    .digest('hex');
+
+  const sigBuffer = Buffer.from(signature, 'utf-8');
+  const expectedBuffer = Buffer.from(expectedSignature, 'utf-8');
+
+  if (sigBuffer.length !== expectedBuffer.length || !crypto.timingSafeEqual(sigBuffer, expectedBuffer)) {
+    return res.status(403).json({
+      status: 'error',
+      message: 'Accès refusé : Signature d\'application invalide.'
+    });
+  }
+
+  next();
+}
 
   next();
 }
@@ -143,7 +151,7 @@ router.post('/download-config', verifyAppSignature, (req, res) => {
 // Data Usage Reporting & Real-time Quota Enforcement Endpoint
 router.post('/report-usage', verifyAppSignature, (req, res) => {
   try {
-    const { access_code, hwid, bytes_used, template_id } = req.body;
+    const { access_code, hwid, bytes_used, template_id, report_id } = req.body;
 
     if (!access_code || access_code.trim().toUpperCase() === 'DEFAULT' || access_code.trim().toUpperCase() === 'FREE') {
       return res.json({ status: 'success', is_active: true, message: 'Free access untracked.' });
@@ -157,7 +165,13 @@ router.post('/report-usage', verifyAppSignature, (req, res) => {
     }
 
     if (codeRow.status !== 'active') {
-      return res.json({ status: codeRow.status, is_active: false, message: `Code Premium inactif (${codeRow.status}).` });
+      return res.json({
+        status: codeRow.status,
+        is_active: false,
+        message: `Code Premium inactif (${codeRow.status}).`,
+        consumed_gb: codeRow.consumed_data_gb,
+        max_gb: codeRow.max_data_gb
+      });
     }
 
     // Expiration check
@@ -165,7 +179,13 @@ router.post('/report-usage', verifyAppSignature, (req, res) => {
       const expTime = new Date(codeRow.expiry_date + "T23:59:59").getTime();
       if (Date.now() > expTime) {
         db.prepare("UPDATE access_codes SET status = 'expired' WHERE id = ?").run(codeRow.id);
-        return res.json({ status: 'expired', is_active: false, message: 'Code Premium expiré.' });
+        return res.json({
+          status: 'expired',
+          is_active: false,
+          message: 'Code Premium expiré.',
+          consumed_gb: codeRow.consumed_data_gb,
+          max_gb: codeRow.max_data_gb
+        });
       }
     }
 
@@ -174,25 +194,46 @@ router.post('/report-usage', verifyAppSignature, (req, res) => {
       db.prepare('UPDATE access_codes SET last_seen_at = ? WHERE id = ?').run(Date.now(), codeRow.id);
     } catch (e) {}
 
-    // Calculate delta usage in GB
-    const bytesReported = parseFloat(bytes_used) || 0;
-    if (bytesReported > 0) {
-      const usageGb = bytesReported / (1024 * 1024 * 1024);
+    // Report Deduplication (Idempotency) via report_id
+    let isDuplicateReport = false;
+    if (report_id) {
+      try {
+        db.prepare('INSERT INTO usage_reports (access_code_id, report_id, created_at) VALUES (?, ?, ?)')
+          .run(codeRow.id, String(report_id).trim(), Date.now());
+      } catch (e) {
+        isDuplicateReport = true; // Report already processed previously!
+      }
+    }
 
-      // Update consumed_data_gb for the access code
-      db.prepare('UPDATE access_codes SET consumed_data_gb = consumed_data_gb + ? WHERE id = ?').run(usageGb, codeRow.id);
+    // Calculate delta usage in GB (Capped at max 500 MB per single ping report to prevent client system stat jumps)
+    if (!isDuplicateReport) {
+      const rawReported = parseFloat(bytes_used) || 0;
+      const bytesReported = Math.min(Math.max(0, rawReported), 500 * 1024 * 1024);
+      if (bytesReported > 0) {
+        const usageGb = bytesReported / (1024 * 1024 * 1024);
 
-      // Update consumed_data_gb for this specific credential/server on this code
-      if (template_id) {
-        try {
-          db.prepare('UPDATE code_credentials SET consumed_data_gb = consumed_data_gb + ? WHERE access_code_id = ? AND config_template_id = ?')
-            .run(usageGb, codeRow.id, template_id);
-        } catch (e) {}
+        // Update consumed_data_gb for the access code
+        db.prepare('UPDATE access_codes SET consumed_data_gb = consumed_data_gb + ? WHERE id = ?').run(usageGb, codeRow.id);
 
-        // Also update cumulative consumed_data_gb on the server template
-        try {
-          db.prepare('UPDATE config_templates SET consumed_data_gb = consumed_data_gb + ? WHERE id = ?').run(usageGb, template_id);
-        } catch (e) {}
+        // Permanently accumulate usage for the reseller
+        if (codeRow.reseller_id) {
+          try {
+            db.prepare('UPDATE resellers SET consumed_data_gb = consumed_data_gb + ? WHERE id = ?').run(usageGb, codeRow.reseller_id);
+          } catch (e) {}
+        }
+
+        // Update consumed_data_gb for this specific credential/server on this code
+        if (template_id) {
+          try {
+            db.prepare('UPDATE code_credentials SET consumed_data_gb = consumed_data_gb + ? WHERE access_code_id = ? AND config_template_id = ?')
+              .run(usageGb, codeRow.id, template_id);
+          } catch (e) {}
+
+          // Also update cumulative consumed_data_gb on the server template
+          try {
+            db.prepare('UPDATE config_templates SET consumed_data_gb = consumed_data_gb + ? WHERE id = ?').run(usageGb, template_id);
+          } catch (e) {}
+        }
       }
     }
 

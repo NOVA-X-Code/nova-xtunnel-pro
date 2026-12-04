@@ -145,6 +145,14 @@
     <div class="stat-card">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; flex-wrap:wrap; gap:12px;">
         <h3 style="margin:0; font-size:18px; font-weight:800;">Mes Clés Premium Générées</h3>
+        <input
+          type="text"
+          id="resellerCodeSearch"
+          onkeyup="filterResellerCodes()"
+          placeholder="🔍 Rechercher un code, un client ou une référence..."
+          class="form-control"
+          style="max-width:320px; padding:10px 16px; font-size:13px; background:rgba(255,255,255,0.05); border:1px solid var(--border); border-radius:10px; color:#F8FAFC;"
+        />
       </div>
 
       <% if (accessCodes.length === 0) { %>
@@ -167,7 +175,7 @@
                 <th style="padding:12px 10px; text-align:right;">Actions</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody id="codesTableBody">
               <% accessCodes.forEach(c => { %>
                 <tr style="border-bottom:1px solid var(--border);">
                   <td style="padding:14px 10px; font-weight:700;">
@@ -497,6 +505,16 @@
           window.location.reload();
         }
       }).catch(function() { window.location.reload(); });
+    }
+
+    function filterResellerCodes() {
+      var input = document.getElementById('resellerCodeSearch');
+      var filter = input.value.toLowerCase();
+      var rows = document.querySelectorAll('#codesTableBody tr');
+      rows.forEach(function(row) {
+        var text = row.textContent || row.innerText;
+        row.style.display = (text.toLowerCase().indexOf(filter) > -1) ? '' : 'none';
+      });
     }
 
     function openEditCodeModal(c) {

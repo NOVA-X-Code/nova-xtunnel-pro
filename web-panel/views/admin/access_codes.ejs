@@ -1394,7 +1394,7 @@
       var totalUsageStr = consumed.toFixed(2) + ' Go / ' + (maxData > 0 ? maxData + ' Go' : 'Illimité');
       document.getElementById('infoTotalUsage').innerText = totalUsageStr;
 
-      var pct = maxData > 0 ? Math.min(100, Math.round((consumed / maxData) * 100)) : (consumed > 0 ? 100 : 0);
+      var pct = maxData > 0 ? Math.min(100, Math.round((consumed / maxData) * 100)) : 0;
       document.getElementById('infoTotalProgressBar').style.width = pct + '%';
 
       var formReset = document.getElementById('formResetDataModal');
