@@ -211,6 +211,18 @@ const DICT = {
   'template.auto_gen_label': { fr: '⚡ Génération Automatique des Identifiants Premium', en: '⚡ Automatic Generation of Premium Credentials' },
   'template.admin_only_label': { fr: '🔒 Serveur Exclusif Admin', en: '🔒 Exclusive Admin Server' },
 
+  'all_clients.title': { fr: 'Tous les Comptes SSH & ZiVPN', en: 'All SSH & ZiVPN Accounts' },
+  'all_clients.subtitle': { fr: 'Gérez l\'ensemble des comptes SSH (Web & Terminal) et ZiVPN actifs sur votre serveur VPS.', en: 'Manage all active SSH (Web & Terminal) and ZiVPN accounts on your VPS.' },
+  'all_clients.btn_create': { fr: '➕ Créer un Compte Client', en: '➕ Create Client Account' },
+  'all_clients.stat_total': { fr: '👥 Total Comptes SSH/ZiVPN', en: '👥 Total SSH/ZiVPN Accounts' },
+  'all_clients.stat_total_created': { fr: '👥 Total Comptes Créés', en: '👥 Total Accounts Created' },
+  'all_clients.stat_active_accounts': { fr: '🟢 Comptes Actifs', en: '🟢 Active Accounts' },
+  'all_clients.stat_online': { fr: '⚡ Clients En Ligne Direct', en: '⚡ Direct Online Clients' },
+  'all_clients.stat_locked_expired': { fr: '🔒 Expirés / Verrouillés', en: '🔒 Expired / Locked' },
+  'all_clients.stat_consumed': { fr: '📊 Total Data Consommée', en: '📊 Total Data Consumed' },
+  'all_clients.table_title': { fr: 'Liste Complète des Comptes SSH / ZiVPN', en: 'Complete List of SSH / ZiVPN Accounts' },
+  'all_clients.search_placeholder': { fr: '🔍 Rechercher un nom d\'utilisateur, créateur, statut...', en: '🔍 Search username, creator, status...' },
+
   'activity.title_default': { fr: 'Activité récente', en: 'Recent activity' },
   'activity.title_mine': { fr: 'Mon activité récente', en: 'My recent activity' },
   'activity.empty': { fr: 'Aucune activité pour l\'instant.', en: 'No activity yet.' },
