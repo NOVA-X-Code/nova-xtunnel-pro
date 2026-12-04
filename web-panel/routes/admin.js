@@ -1028,45 +1028,8 @@ function handleAllClientsRoute(req, res) {
     console.error('Error in handleAllClientsRoute sysClients:', e.message);
   }
 
-  // 3. Get Premium Codes Auto-Generated SSH Accounts
-  let codeClients = [];
-  try {
-    const creds = db.prepare(`
-      SELECT cc.*, ac.code, ac.status as code_status, ac.expiry_date, ac.consumed_data_gb, ac.max_data_gb, ac.client_reference, r.username as reseller_name
-      FROM code_credentials cc
-      JOIN access_codes ac ON cc.access_code_id = ac.id
-      LEFT JOIN resellers r ON ac.reseller_id = r.id
-      WHERE cc.client_uuid_or_user IS NOT NULL AND cc.client_uuid_or_user != ''
-    `).all();
-
-    creds.forEach(cr => {
-      const uName = cr.client_uuid_or_user.trim();
-      if (uName && !existingWebUsernames.has(uName.toUpperCase())) {
-        const consumedGb = cr.consumed_data_gb || 0;
-        const maxGb = cr.max_data_gb > 0 ? cr.max_data_gb : null;
-        const online = onlineCounts.get(uName) || 0;
-
-        codeClients.push({
-          id: 'code_' + cr.id,
-          source: 'premium',
-          type: 'SSH (Code)',
-          identifier: uName,
-          creator: cr.reseller_name ? `Revendeur (${cr.reseller_name})` : 'Code Premium Admin',
-          reseller_id: null,
-          max_connections: 1,
-          quota_gb: maxGb,
-          consumed_gb: consumedGb,
-          expiry_date: cr.expiry_date || 'Jamais',
-          status: cr.code_status,
-          online: online
-        });
-        existingWebUsernames.add(uName.toUpperCase());
-      }
-    });
-  } catch (e) {}
-
   const resellersList = db.prepare('SELECT id, username FROM resellers ORDER BY username ASC').all();
-  const allClients = [...webClients, ...sysClients, ...codeClients];
+  const allClients = [...webClients, ...sysClients];
 
   res.render('admin/all_clients', {
     clients: allClients,
