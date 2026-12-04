@@ -52,9 +52,6 @@ function verifyAppSignature(req, res, next) {
   next();
 }
 
-  next();
-}
-
 // Public API endpoint for NovaXTunnel Android application
 router.post('/download-config', verifyAppSignature, (req, res) => {
   try {
