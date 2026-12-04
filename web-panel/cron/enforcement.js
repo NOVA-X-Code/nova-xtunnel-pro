@@ -74,6 +74,8 @@ function runEnforcement() {
           `Compte ${c.type.toUpperCase()} "${c.identifier}" verrouillé automatiquement (quota de données atteint : ${usageGb.toFixed(2)} / ${c.quota_gb} Go)`, c.reseller_id);
       } catch (e) { console.error('Erreur verrouillage (quota) client', c.id, e.message); }
     }
+  }
+
   // --- 4. Cleanup old usage report idempotency tokens older than 24 hours ---
   try {
     const oneDayAgo = Date.now() - (24 * 60 * 60 * 1000);
