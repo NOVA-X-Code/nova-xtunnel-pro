@@ -26,19 +26,19 @@
   <div class="nav-group">
     <div class="nav-label"><%= t('nav.admin_group') %></div>
     <a class="nav-link <%= currentPath === '/admin/system' ? 'active' : '' %>" href="/admin/system"><%= t('nav.system') %></a>
-    <a class="nav-link <%= currentPath === '/admin' ? 'active' : '' %>" href="/admin">Resellers Serveurs</a>
-    <a class="nav-link <%= currentPath === '/admin/access-codes' ? 'active' : '' %>" href="/admin/access-codes">App Server</a>
-    <a class="nav-link <%= currentPath === '/admin/premium-codes' ? 'active' : '' %>" href="/admin/premium-codes">Code Premium</a>
-    <a class="nav-link <%= currentPath === '/admin/ssh-clients' ? 'active' : '' %>" href="/admin/ssh-clients">Comptes SSH & ZiVPN</a>
+    <a class="nav-link <%= currentPath === '/admin' ? 'active' : '' %>" href="/admin"><%= t('nav.reseller_servers') %></a>
+    <a class="nav-link <%= currentPath === '/admin/access-codes' ? 'active' : '' %>" href="/admin/access-codes"><%= t('nav.app_server') %></a>
+    <a class="nav-link <%= currentPath === '/admin/premium-codes' ? 'active' : '' %>" href="/admin/premium-codes"><%= t('nav.premium_codes') %></a>
+    <a class="nav-link <%= currentPath === '/admin/ssh-clients' ? 'active' : '' %>" href="/admin/ssh-clients"><%= t('nav.ssh_clients') %></a>
   </div>
   <% } else { %>
   <div class="nav-group">
     <div class="nav-label"><%= t('nav.account_group') %></div>
     <% if (typeof reseller === 'undefined' || reseller.can_create_clients !== 0) { %>
-      <a class="nav-link <%= currentPath === '/reseller' ? 'active' : '' %>" href="/reseller">Comptes Serveur</a>
+      <a class="nav-link <%= currentPath === '/reseller' ? 'active' : '' %>" href="/reseller"><%= t('nav.server_accounts') %></a>
     <% } %>
     <% if (typeof reseller === 'undefined' || reseller.can_create_codes !== 0) { %>
-      <a class="nav-link <%= currentPath === '/reseller/access-codes' ? 'active' : '' %>" href="/reseller/access-codes">Codes Premium</a>
+      <a class="nav-link <%= currentPath === '/reseller/access-codes' ? 'active' : '' %>" href="/reseller/access-codes"><%= t('nav.premium_codes') %></a>
     <% } %>
   </div>
   <% } %>

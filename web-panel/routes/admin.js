@@ -680,6 +680,14 @@ router.post('/access-codes/:id/edit', (req, res) => {
       expiryDateStr = d.toISOString().split('T')[0];
     }
 
+    const todayStr = new Date().toISOString().slice(0, 10);
+    let newStatus = status || codeRow.status;
+    if ((codeRow.status === 'expired' || codeRow.status === 'depleted' || codeRow.status === 'locked') && (!expiryDateStr || expiryDateStr >= todayStr)) {
+      if (!status || status === codeRow.status) {
+        newStatus = 'active';
+      }
+    }
+
     db.prepare(`
       UPDATE access_codes SET
         client_reference = ?,
@@ -695,7 +703,7 @@ router.post('/access-codes/:id/edit', (req, res) => {
       validDays || 30,
       expiryDateStr,
       hwid ? hwid.trim().toUpperCase() : '',
-      status || 'active',
+      newStatus,
       codeId
     );
 

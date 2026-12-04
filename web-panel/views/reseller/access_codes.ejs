@@ -507,9 +507,19 @@
       }).catch(function() { window.location.reload(); });
     }
 
+    document.addEventListener('DOMContentLoaded', function() {
+      var saved = localStorage.getItem('last_reseller_code_search');
+      var input = document.getElementById('resellerCodeSearch');
+      if (saved && input) {
+        input.value = saved;
+        filterResellerCodes();
+      }
+    });
+
     function filterResellerCodes() {
       var input = document.getElementById('resellerCodeSearch');
       var filter = input.value.toLowerCase();
+      try { localStorage.setItem('last_reseller_code_search', input.value); } catch(e) {}
       var rows = document.querySelectorAll('#codesTableBody tr');
       rows.forEach(function(row) {
         var text = row.textContent || row.innerText;

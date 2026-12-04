@@ -340,9 +340,19 @@
   </div>
 
   <script>
+    document.addEventListener('DOMContentLoaded', function() {
+      var saved = localStorage.getItem('last_all_clients_search');
+      var input = document.getElementById('allClientSearch');
+      if (saved && input) {
+        input.value = saved;
+        filterAllClients();
+      }
+    });
+
     function filterAllClients() {
       var input = document.getElementById('allClientSearch');
       var filter = input.value.toLowerCase();
+      try { localStorage.setItem('last_all_clients_search', input.value); } catch(e) {}
       var rows = document.querySelectorAll('#allClientsTableBody tr');
       rows.forEach(function(row) {
         var text = row.textContent || row.innerText;

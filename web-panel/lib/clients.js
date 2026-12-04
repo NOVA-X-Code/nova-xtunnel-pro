@@ -163,18 +163,14 @@ function editClient(clientId, input, actor) {
 
   const today = new Date().toISOString().slice(0, 10);
   const stillExpiredByDate = newExpiry && newExpiry < today;
-  // The client's consumed usage doesn't change from this edit itself (only the quota
-  // ceiling / expiry date do), so re-check it against the NEW quota to decide whether a
-  // client that had been auto-locked for hitting its data quota is still over it after
-  // this renewal - otherwise raising the quota (or setting it back to unlimited) would
-  // silently leave the account locked with no obvious reason on the dashboard.
   const usageGb = clientUsageGb(client);
   const stillOverQuota = newQuotaGb != null && usageGb != null && usageGb >= newQuotaGb;
   const stillExpired = stillExpiredByDate || stillOverQuota;
   let newStatus = client.status;
   let reactivated = false;
 
-  if (client.status === 'locked_expired' && !stillExpired) {
+  // Auto unlock and reactivate account if expiry date or quota is extended
+  if ((client.status === 'locked_expired' || client.status === 'expired' || client.status === 'locked_manual') && !stillExpired) {
     if (client.type === 'ssh') system.unlockSshUser(client.identifier);
     else if (client.type === 'zivpn') zivpn.unlockPassword(client.identifier);
     newStatus = 'active';
