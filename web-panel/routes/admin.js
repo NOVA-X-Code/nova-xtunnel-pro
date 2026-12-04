@@ -929,6 +929,7 @@ router.post('/system/torrent-block', (req, res) => {
 function handleAllClientsRoute(req, res) {
   const systemLib = require('../lib/system');
   const onlineCounts = systemLib.getOnlineSshCounts();
+  const fs = require('fs');
 
   // 1. Get Web Panel Clients
   const dbClients = db.prepare(`
@@ -938,6 +939,8 @@ function handleAllClientsRoute(req, res) {
     WHERE c.deleted = 0
     ORDER BY c.created_at DESC
   `).all();
+
+  const existingWebUsernames = new Set(dbClients.map(c => c.identifier.trim().toUpperCase()));
 
   const webClients = dbClients.map(c => {
     const usageGb = clientsLib.clientUsageGb(c) || 0;
@@ -961,13 +964,165 @@ function handleAllClientsRoute(req, res) {
   // 2. Get Terminal System Users (/etc/novaxtunnel/users.db)
   let sysClients = [];
   try {
-    const sysUsers = systemLib.readUsersDb();
-    const existingWebUsernames = new Set(dbClients.map(c => c.identifier.toUpperCase()));
+    const dbPath = '/etc/novaxtunnel/users.db';
+    if (fs.existsSync(dbPath)) {
+      const raw = fs.readFileSync(dbPath, 'utf8');
+      const lines = raw.split(/\r?\n/);
+      for (const line of lines) {
+        const cleanLine = line.trim();
+        if (!cleanLine || cleanLine.startsWith('#')) continue;
+        const parts = cleanLine.split(':');
+        if (parts.length >= 2) {
+          const uName = parts[0].trim();
+          if (!existingWebUsernames.has(uName.toUpperCase())) {
+            const uExp = parts[2] ? parts[2].trim() : 'Jamais';
+            const uConn = parts[3] ? parseInt(parts[3].trim(), 10) : 1;
+            const uBw = parts[4] ? parseFloat(parts[4].trim()) : null;
 
-    sysUsers.forEach((u) => {
-      if (u.username && !existingWebUsernames.has(u.username.toUpperCase())) {
-        const usedBytes = systemLib.readSshUsageBytes(u.username) || 0;
-        const consumedGb = usedBytes / (1024 * 1024 * 1024);
+            const usageFile = `/etc/novaxtunnel/bandwidth/${uName}.usage`;
+            let usedBytes = 0;
+            if (fs.existsSync(usageFile)) {
+              const uRaw = fs.readFileSync(usageFile, 'utf8').trim();
+              usedBytes = parseInt(uRaw, 10) || 0;
+            }
+
+            const consumedGb = usedBytes / (1024 * 1024 * 1024);
+            const maxGb = uBw > 0 ? uBw : null;
+            const online = onlineCounts.get(uName) || 0;
+
+            let status = 'active';
+            if (uExp && uExp !== 'Never' && uExp !== 'Jamais' && uExp !== '') {
+              const expTs = new Date(uExp + 'T23:59:59').getTime();
+              if (Date.now() > expTs) status = 'locked_expired';
+            }
+            if (maxGb > 0 && consumedGb >= maxGb) status = 'locked_expired';
+
+            sysClients.push({
+              id: 'sys_' + uName,
+              source: 'terminal',
+              type: 'SSH',
+              identifier: uName,
+              creator: 'Système / Terminal',
+              reseller_id: null,
+              max_connections: uConn || 1,
+              quota_gb: maxGb,
+              consumed_gb: consumedGb,
+              expiry_date: uExp || 'Jamais',
+              status: status,
+              online: online
+            });
+            existingWebUsernames.add(uName.toUpperCase());
+          }
+        }
+      }
+    }
+  } catch (e) {
+    console.error('Error in handleAllClientsRoute sysClients:', e.message);
+  }
+
+  // 3. Get Premium Codes Auto-Generated SSH Accounts
+  let codeClients = [];
+  try {
+    const creds = db.prepare(`
+      SELECT cc.*, ac.code, ac.status as code_status, ac.expiry_date, ac.consumed_data_gb, ac.max_data_gb, ac.client_reference, r.username as reseller_name
+      FROM code_credentials cc
+      JOIN access_codes ac ON cc.access_code_id = ac.id
+      LEFT JOIN resellers r ON ac.reseller_id = r.id
+      WHERE cc.client_uuid_or_user IS NOT NULL AND cc.client_uuid_or_user != ''
+    `).all();
+
+    creds.forEach(cr => {
+      const uName = cr.client_uuid_or_user.trim();
+      if (uName && !existingWebUsernames.has(uName.toUpperCase())) {
+        const consumedGb = cr.consumed_data_gb || 0;
+        const maxGb = cr.max_data_gb > 0 ? cr.max_data_gb : null;
+        const online = onlineCounts.get(uName) || 0;
+
+        codeClients.push({
+          id: 'code_' + cr.id,
+          source: 'premium',
+          type: 'SSH (Code)',
+          identifier: uName,
+          creator: cr.reseller_name ? `Revendeur (${cr.reseller_name})` : 'Code Premium Admin',
+          reseller_id: null,
+          max_connections: 1,
+          quota_gb: maxGb,
+          consumed_gb: consumedGb,
+          expiry_date: cr.expiry_date || 'Jamais',
+          status: cr.code_status,
+          online: online
+        });
+        existingWebUsernames.add(uName.toUpperCase());
+      }
+    });
+  } catch (e) {}
+
+  const resellersList = db.prepare('SELECT id, username FROM resellers ORDER BY username ASC').all();
+  const allClients = [...webClients, ...sysClients, ...codeClients];
+
+  res.render('admin/all_clients', {
+    clients: allClients,
+    resellers: resellersList,
+    error: req.query.error,
+    success: req.query.success
+  });
+}
+
+router.get('/ssh-clients', handleAllClientsRoute);
+router.get('/all-clients', handleAllClientsRoute);
+
+// Create Client Endpoint
+router.post('/all-clients/create', (req, res) => {
+  try {
+    const { username, type, password, quotaGb, expiryDate, maxConnections, resellerId } = req.body;
+    const systemLib = require('../lib/system');
+    const zivpnLib = require('../lib/zivpn');
+
+    if (!username || username.trim().length < 2) {
+      throw new Error("Nom d'utilisateur invalide (minimum 2 caractères).");
+    }
+
+    const cleanUser = username.trim();
+    const clientType = (type || 'ssh').toLowerCase();
+    const newQuota = quotaGb === '' || quotaGb == null ? null : parseFloat(quotaGb);
+    const newExpiry = expiryDate ? expiryDate.trim() : null;
+    const newMaxConn = parseInt(maxConnections, 10) || 1;
+
+    // Create system SSH or ZiVPN account
+    if (clientType === 'ssh') {
+      systemLib.createSshUser({
+        username: cleanUser,
+        password: password || null,
+        expiryDate: newExpiry,
+        maxConnections: newMaxConn,
+        quotaGb: newQuota == null ? 0 : newQuota
+      });
+    } else {
+      const zPass = password || cleanUser;
+      zivpnLib.addPassword(zPass, { expires: newExpiry || 'never', quota_gb: newQuota || 0 });
+    }
+
+    // Save in Web Panel clients table
+    let targetResellerId = null;
+    if (resellerId && resellerId !== 'none' && resellerId !== '') {
+      targetResellerId = resellerId;
+    } else {
+      const firstReseller = db.prepare('SELECT id FROM resellers LIMIT 1').get();
+      targetResellerId = firstReseller ? firstReseller.id : 1;
+    }
+
+    try {
+      db.prepare(`
+        INSERT INTO clients (reseller_id, type, identifier, protocols, max_connections, quota_gb, expiry_date, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'active')
+      `).run(targetResellerId, clientType, cleanUser, JSON.stringify(['ssh_ws', 'ssh_udp', 'ssh_tls', 'slowdns']), newMaxConn, newQuota, newExpiry);
+    } catch (e) {}
+
+    res.redirect('/admin/ssh-clients?success=' + encodeURIComponent(`Compte ${clientType.toUpperCase()} "${cleanUser}" créé avec succès.`));
+  } catch (e) {
+    res.redirect('/admin/ssh-clients?error=' + encodeURIComponent(e.message));
+  }
+});
         const maxGb = parseFloat(u.bandwidthGb) || null;
         const online = onlineCounts.get(u.username) || 0;
 

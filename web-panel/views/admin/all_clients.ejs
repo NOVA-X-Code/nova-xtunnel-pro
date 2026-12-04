@@ -81,6 +81,11 @@
         <h1 style="font-size:28px; font-weight:900; margin:0; letter-spacing:-0.5px; background: linear-gradient(135deg, #FFF, #94A3B8); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Tous les Comptes SSH & ZiVPN</h1>
         <p style="color:#94A3B8; margin:6px 0 0 0; font-size:14px;">Gérez l'ensemble des comptes SSH (Web & Terminal) et ZiVPN actifs sur votre serveur VPS.</p>
       </div>
+      <div style="display:flex; gap:12px; flex-wrap:wrap;">
+        <button class="btn-glow btn-glow-success" onclick="openModal('modalCreateClient')">
+          ➕ Créer un Compte Client
+        </button>
+      </div>
     </div>
 
     <% if (typeof error !== 'undefined' && error) { %>
@@ -273,6 +278,62 @@
         <div style="display:flex; justify-content:flex-end; gap:10px;">
           <button type="button" onclick="closeModal('modalChangePassword')" class="btn subtle">Annuler</button>
           <button type="submit" class="btn-glow btn-glow-success">Mettre à jour le mot de passe</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL CREATE CLIENT -->
+  <div class="modal-overlay" id="modalCreateClient">
+    <div class="modal-content">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+        <h3 style="margin:0; font-size:18px; font-weight:800;">➕ Créer un Compte Client (SSH / ZiVPN)</h3>
+        <button onclick="closeModal('modalCreateClient')" class="btn small subtle">✕</button>
+      </div>
+      <form method="POST" action="/admin/all-clients/create">
+        <div style="margin-bottom:14px;">
+          <label style="font-size:12px; font-weight:700; color:#94A3B8;">Type de Compte</label>
+          <select name="type" class="form-control" style="background:#1E1E2E;" required>
+            <option value="ssh" selected>SSH / WebSocket / UDP Custom / SlowDNS</option>
+            <option value="zivpn">ZiVPN (Mot de passe direct)</option>
+          </select>
+        </div>
+        <div style="margin-bottom:14px;">
+          <label style="font-size:12px; font-weight:700; color:#94A3B8;">Nom d'utilisateur / Identifiant</label>
+          <input type="text" name="username" required placeholder="ex: client01" class="form-control" />
+        </div>
+        <div style="margin-bottom:14px;">
+          <label style="font-size:12px; font-weight:700; color:#94A3B8;">Mot de Passe (vide = auto-généré)</label>
+          <input type="password" name="password" placeholder="Mot de passe personnalisé" class="form-control" />
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;">
+          <div>
+            <label style="font-size:12px; font-weight:700; color:#94A3B8;">Quota Data (Go)</label>
+            <input type="number" step="any" name="quotaGb" placeholder="Vide = Illimité" class="form-control" />
+          </div>
+          <div>
+            <label style="font-size:12px; font-weight:700; color:#94A3B8;">Connexions Max</label>
+            <input type="number" name="maxConnections" value="1" min="1" class="form-control" required />
+          </div>
+        </div>
+        <div style="margin-bottom:14px;">
+          <label style="font-size:12px; font-weight:700; color:#94A3B8;">Date d'Expiration</label>
+          <input type="date" name="expiryDate" class="form-control" />
+        </div>
+        <div style="margin-bottom:20px;">
+          <label style="font-size:12px; font-weight:700; color:#94A3B8;">Propriétaire / Revendeur</label>
+          <select name="resellerId" class="form-control" style="background:#1E1E2E;">
+            <option value="none" selected>Admin Direct (Système VPS)</option>
+            <% if (typeof resellers !== 'undefined' && resellers && resellers.length > 0) { %>
+              <% resellers.forEach(r => { %>
+                <option value="<%= r.id %>"><%= r.username %></option>
+              <% }); %>
+            <% } %>
+          </select>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:10px;">
+          <button type="button" onclick="closeModal('modalCreateClient')" class="btn subtle">Annuler</button>
+          <button type="submit" class="btn-glow btn-glow-success">Créer le compte</button>
         </div>
       </form>
     </div>
